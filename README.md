@@ -70,6 +70,10 @@ web/  Next.js app ──server-side fetch, Bearer token──▶  HomePilot serv
        └─ the token never reaches the browser                   └─ SQLite
 ```
 
+![The Today page of the dashboard in demo mode: overdue and due-today tasks, the next reminder, an approval waiting, money this month and recent activity](docs/images/dashboard.png)
+
+*The Today page in demo mode, with made-up data.*
+
 Four pages, each answering a question you would ask an assistant:
 
 | Page | Answers |
@@ -119,7 +123,7 @@ Needs Node.js 22.13 or newer. No native build step and no API key.
 
 ```bash
 npm install
-npm run check      # typecheck + 166 tests
+npm run check      # typecheck + 194 tests
 npm run demo       # 13-step dry-run walkthrough on a throwaway database
 ```
 
