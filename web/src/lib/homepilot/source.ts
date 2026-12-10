@@ -4,7 +4,11 @@ import {
   AgentRunsSchema,
   AgentStartSchema,
   ApiKeysSchema,
+  GatewayKeyCreatedSchema,
+  GatewayViewSchema,
   RoutingViewSchema,
+  type GatewayKeyCreated,
+  type GatewayView,
   type AgentRun,
   type AgentRunDetail,
   type ApiKey,
@@ -55,6 +59,10 @@ export interface HomePilotSource {
   startAgentRun(text: string): Promise<{ id: string }>;
   keys(): Promise<ApiKey[]>;
   setKeyLimit(label: string, monthlyLimitUsd: number | null): Promise<void>;
+  gateway(): Promise<GatewayView>;
+  /** Makes a gateway key. The key is in the result only; the service keeps a hash. */
+  createGatewayKey(name: string, monthlyLimitUsd: number | null): Promise<GatewayKeyCreated>;
+  updateGatewayKey(name: string, patch: { disabled?: boolean; monthlyLimitUsd?: number | null }): Promise<void>;
 }
 
 export type HomePilotErrorKind = "unreachable" | "unauthorized" | "http" | "bad_response";
@@ -146,6 +154,11 @@ export function createHttpSource(opts: HttpSourceOptions): HomePilotSource {
     keys: () => request(ApiKeysSchema, "/api/keys"),
     setKeyLimit: async (label, monthlyLimitUsd) => {
       await request(z.object({ id: z.string() }), "/api/keys/limit", { label, monthlyLimitUsd });
+    },
+    gateway: () => request(GatewayViewSchema, "/api/gateway"),
+    createGatewayKey: (name, monthlyLimitUsd) => request(GatewayKeyCreatedSchema, "/api/gateway/keys", { name, monthlyLimitUsd }),
+    updateGatewayKey: async (name, patch) => {
+      await request(z.object({ name: z.string() }), "/api/gateway/keys/update", { name, ...patch });
     },
   };
 }

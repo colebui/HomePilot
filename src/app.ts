@@ -30,7 +30,7 @@ import { Scheduler, type Job, type JobResult, type TickSummary } from './schedul
 import { resolveSecret } from './secrets.js';
 import { buildUsageReport, type UsageReport } from './telemetry/report.js';
 import { Telemetry } from './telemetry/usage.js';
-import { formatLocal, inZone, isQuietHours, nextNonQuiet, startOfLocalDay, type ParsedWhen } from './time.js';
+import { formatLocal, inZone, isQuietHours, nextNonQuiet, startOfLocalDay, startOfLocalMonth, type ParsedWhen } from './time.js';
 import { registerBuiltinTools } from './tools/builtin.js';
 import { ToolExecutor, type ExecResult } from './tools/executor.js';
 import { PolicyEngine, ToolRegistry } from './tools/policy.js';
@@ -45,6 +45,13 @@ import { ModelSelector } from './routing/selector.js';
 import { REQUIRED_SCORE, SKILL_LABELS, SKILLS, type Skill } from './routing/types.js';
 import type { CodingAgentRanking, ImageRanking, LlmRanking } from './routing/rankings.js';
 import type { EscalationSettings } from './routing/outcomes.js';
+import { Gateway } from './gateway/gateway.js';
+import { GatewayKeyStore, type GatewayKeyUsage } from './gateway/keys.js';
+import { mockUpstreamFetch } from './gateway/mock-upstream.js';
+import { loadModelMap, PROVIDER_ORDER, PROVIDERS, ProviderSet, type ProviderName } from './gateway/providers.js';
+import { GatewayRouter } from './gateway/routing.js';
+import { GatewayStats, type GatewayModelRow, type GatewayProviderRow, type GatewayRequestRow, type GatewaySummary } from './gateway/stats.js';
+import type { FetchLike } from './models/openrouter.js';
 
 export interface RoutingView {
   mode: 'tiers' | 'auto';
@@ -70,6 +77,37 @@ export interface AppOptions {
   budgetIncludesSimulated?: boolean;
   /** Where API keys are looked up for the key list. Defaults to the environment, then the Keychain. */
   keyLookup?: { env: Record<string, string | undefined>; keychain: (name: string) => string | undefined };
+  /** Model gateway overrides for tests and demo: a fake fetch, provider base URLs, simulated upstream. */
+  gateway?: { fetch?: FetchLike; baseUrls?: Partial<Record<ProviderName, string>>; mock?: boolean; log?: (line: string) => void };
+}
+
+export interface GatewayView {
+  enabled: boolean;
+  url: string;
+  simulated: boolean;
+  claudeNames: 'pass' | 'route';
+  savingsBaseline: string;
+  monthlyUsd: number;
+  monthSpendUsd: number;
+  modelMapError: string | null;
+  summary: GatewaySummary;
+  byModel: GatewayModelRow[];
+  byProvider: GatewayProviderRow[];
+  daily: { day: string; requests: number; costUsd: number; savingsUsd: number }[];
+  recent: GatewayRequestRow[];
+  keys: GatewayKeyUsage[];
+  providers: {
+    name: string;
+    label: string;
+    keyLabel: string;
+    secretName: string;
+    keyPresent: boolean;
+    disabled: boolean;
+    format: 'openai' | 'anthropic';
+    modelsServed: number;
+    docsUrl: string;
+  }[];
+  health: { provider: string; model: string; consecutiveFailures: number; restingUntil: string | null }[];
 }
 
 export interface InboundMessage {
@@ -147,6 +185,10 @@ export class App {
   readonly selector: ModelSelector;
   readonly keys: KeyRing;
   readonly orchestrator: Orchestrator;
+  readonly gatewayKeys: GatewayKeyStore;
+  readonly gatewayStats: GatewayStats;
+  private gatewayParts: { gateway: Gateway; router: GatewayRouter; providers: ProviderSet; mapError: string | undefined } | undefined;
+  private readonly gatewayOpts: AppOptions['gateway'];
   rankings: Rankings;
   rankingsError: string | undefined;
   private catalogCache: CatalogModel[] | undefined;
@@ -272,6 +314,10 @@ export class App {
       'hypothesis',
     );
 
+    this.gatewayKeys = new GatewayKeyStore(this.db, this.clock, config.timezone);
+    this.gatewayStats = new GatewayStats(this.db);
+    this.gatewayOpts = opts.gateway;
+
     this.scheduler.register('reminder.fire', (job) => this.handleReminderFire(job));
     this.scheduler.register('nudge.evaluate', (job) => this.handleNudgeEvaluate(job));
   }
@@ -288,6 +334,110 @@ export class App {
       );
     }
     return new OpenRouterProvider({ apiKey, baseUrl: this.config.models.openrouterBaseUrl });
+  }
+
+  // -------------------------------------------------------------------------
+  // Model gateway
+  // -------------------------------------------------------------------------
+
+  private gatewayBuild(): NonNullable<App['gatewayParts']> {
+    if (this.gatewayParts) return this.gatewayParts;
+    const g = this.config.gateway;
+    const mock = this.gatewayOpts?.mock ?? this.config.models.provider === 'mock';
+    const { map, error } = loadModelMap(g.modelMapPath);
+    const providers = new ProviderSet({
+      map,
+      secret: (label) => this.keys.secret(label),
+      baseUrls: { openrouter: this.config.models.openrouterBaseUrl, ...(this.gatewayOpts?.baseUrls ?? {}) },
+      ...(this.gatewayOpts?.fetch ? { fetch: this.gatewayOpts.fetch } : mock ? { fetch: mockUpstreamFetch() } : {}),
+      mock,
+      disabled: g.disabledProviders,
+    });
+    const router = new GatewayRouter({
+      providers,
+      catalog: () => this.catalog(),
+      allowlist: this.allowlist,
+      selector: this.selector,
+      clock: this.clock,
+      config: { claudeNames: g.claudeNames, savingsBaseline: g.savingsBaseline, maxModels: g.maxModels, aliases: g.aliases, stickyMinutes: g.stickyMinutes },
+    });
+    const gateway = new Gateway({
+      db: this.db,
+      clock: this.clock,
+      timezone: this.config.timezone,
+      telemetry: this.telemetry,
+      prices: this.prices,
+      keys: this.gatewayKeys,
+      router,
+      providers,
+      catalog: () => this.catalog(),
+      allowlist: this.allowlist,
+      providerKeyLimit: (label) => this.keys.limitFor(label),
+      config: {
+        monthlyUsd: g.monthlyUsd,
+        firstByteTimeoutMs: g.firstByteTimeoutMs,
+        idleTimeoutMs: g.idleTimeoutMs,
+        maxBodyBytes: g.maxBodyBytes,
+        maxAttempts: g.maxAttempts,
+        pingSeconds: 10,
+      },
+      ...(this.gatewayOpts?.log ? { log: this.gatewayOpts.log } : {}),
+    });
+    this.gatewayParts = { gateway, router, providers, mapError: error };
+    return this.gatewayParts;
+  }
+
+  /** The model gateway (OpenAI- and Anthropic-compatible endpoint). Built on first use. */
+  gateway(): Gateway {
+    return this.gatewayBuild().gateway;
+  }
+
+  gatewayProviders(): ProviderSet {
+    return this.gatewayBuild().providers;
+  }
+
+  gatewayRouter(): GatewayRouter {
+    return this.gatewayBuild().router;
+  }
+
+  gatewayView(): GatewayView {
+    const { router, providers, mapError } = this.gatewayBuild();
+    const g = this.config.gateway;
+    const from = startOfLocalMonth(this.clock.now(), this.config.timezone).toISOString();
+    const twoWeeks = new Date(this.clock.now().getTime() - 14 * 86_400_000).toISOString();
+    const enabledText = this.catalog().filter((m) => m.kind === 'text' && this.allowlist.isEnabled(m.id));
+    const status = new Map(this.keys.status().map((k) => [k.label, k]));
+    return {
+      enabled: g.enabled,
+      url: `http://${g.host === '0.0.0.0' ? '127.0.0.1' : g.host}:${g.port}`,
+      simulated: providers.mock,
+      claudeNames: g.claudeNames,
+      savingsBaseline: g.savingsBaseline,
+      monthlyUsd: g.monthlyUsd,
+      monthSpendUsd: this.telemetry.monthSpendUsd({ workflow: 'gateway' }),
+      modelMapError: mapError ?? null,
+      summary: this.gatewayStats.summary(from),
+      byModel: this.gatewayStats.byModel(from),
+      byProvider: this.gatewayStats.byProvider(from),
+      daily: this.gatewayStats.daily(twoWeeks),
+      recent: this.gatewayStats.recent(40),
+      keys: this.gatewayKeys.list(),
+      providers: PROVIDER_ORDER.map((name) => {
+        const def = PROVIDERS[name];
+        return {
+          name,
+          label: def.label,
+          keyLabel: def.keyLabel,
+          secretName: status.get(def.keyLabel)?.secretName ?? '',
+          keyPresent: status.get(def.keyLabel)?.present ?? false,
+          disabled: g.disabledProviders.includes(name as never),
+          format: def.format,
+          modelsServed: enabledText.filter((m) => providers.nativeId(def, m.id) !== null).length,
+          docsUrl: def.docsUrl,
+        };
+      }),
+      health: router.healthReport(),
+    };
   }
 
   // -------------------------------------------------------------------------
@@ -684,7 +834,7 @@ export class App {
   private checkBudgetAlerts(): void {
     const ceiling = this.config.budget.monthlyUsd;
     if (ceiling <= 0) return;
-    const spent = this.telemetry.monthSpendUsd({ includeSimulated: this.budgetIncludesSimulated });
+    const spent = this.telemetry.monthSpendUsd({ includeSimulated: this.budgetIncludesSimulated, excludeWorkflow: 'gateway' });
     const month = inZone(this.clock.now(), this.tz).toFormat('yyyy-LL');
     for (const threshold of this.config.budget.alertThresholds) {
       if (spent / ceiling < threshold) continue;

@@ -18,6 +18,7 @@ for (const [path, heading] of [
   ["/agent/run_demo_trip", "Agent run"],
   ["/models", "Models"],
   ["/keys", "API keys"],
+  ["/gateway", "Model gateway"],
 ] as const) {
   test(`${path} renders without errors or sideways scrolling`, async ({ page }) => {
     const errors = trackErrors(page);
@@ -78,4 +79,15 @@ test("asking the agent opens the run with its answer", async ({ page }) => {
   await page.getByRole("button", { name: "Run" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Agent run" })).toBeVisible();
   await expect(page.getByText(/Demo answer for "what should I cook tonight\?"/)).toBeVisible();
+});
+
+test("making a gateway key shows it once", async ({ page }, info) => {
+  const name = `e2e-${info.project.name}`;
+  await page.goto("/gateway");
+  await page.getByLabel("Name").fill(name);
+  await page.getByRole("button", { name: "Make key" }).click();
+  await expect(page.getByTestId("new-gateway-key")).toHaveText(/^hpk-/);
+  await page.reload();
+  await expect(page.getByTestId("new-gateway-key")).toHaveCount(0);
+  await expect(page.getByRole("cell", { name, exact: true })).toBeVisible();
 });

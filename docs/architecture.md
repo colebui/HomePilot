@@ -64,6 +64,20 @@ The orchestrator has no tools: it produces text and images only. Anything that a
 remains a tool behind the policy engine. Details and the harness recommendation:
 [routing.md](routing.md).
 
+### Model gateway
+
+```
+Claude Code / SDK / script --(OpenAI or Anthropic API, gateway key)--> Gateway :8788
+      key, RPM and monthly checks -> GatewayRouter (auto via ModelSelector, aliases, sticky sessions)
+      -> endpoints: direct provider first (Anthropic, OpenAI, Gemini, DeepSeek), OpenRouter last
+      -> same format: body forwarded, stream relayed byte for byte
+         other format: translated through one internal format (src/gateway/ir.ts)
+      -> fallback until the first token; provider circuit breaker
+      -> llm_calls (one row per attempt) + gateway_requests (one row per request)
+```
+
+Details: [gateway.md](gateway.md).
+
 ## Decisions
 
 **HomePilot is a separate repository and process, beside OpenClaw.** Nothing is written under
@@ -118,7 +132,8 @@ the kill switch. See [security-model.md](security-model.md).
 Migrations (`src/db/migrations.ts`) create: `tasks`, `reminders`, `preferences`, `events`
 (append-only audit), `approvals`, `tool_executions`, `jobs`, `job_runs`, `notifications`,
 `llm_calls`, `workflow_runs`, `other_costs`, `model_prices`, `system_state`, and
-`imessage_inbound` (message ids and masked senders only, never the text).
+`imessage_inbound` (message ids and masked senders only, never the text), and for the model
+gateway `gateway_keys` (hashes only) and `gateway_requests`.
 
 Prompts and model responses are **not** stored. `llm_calls` keeps counts, cost, timing, model
 and feature only. The audit log redacts values that look like secrets.

@@ -16,6 +16,7 @@ import { ImsgRpc } from './integrations/imessage/rpc.js';
 import type { Channel } from './notify/notifier.js';
 import { exportLlmCalls, formatUsageReport } from './telemetry/report.js';
 import { formatLocal, parseWhen } from './time.js';
+import { GATEWAY_USAGE, gatewayCommand, listenGateway } from './gateway/cli.js';
 
 const USAGE = `HomePilot: tasks and reminders you can text
 
@@ -73,6 +74,8 @@ iMessage (macOS only)
   imessage send-test           Text one test message to HOMEPILOT_NOTIFY_HANDLE
                                (texts are read and answered while "run" is running)
 
+${GATEWAY_USAGE}
+
 Other
   serve                        Local dashboard on 127.0.0.1 (needs HOMEPILOT_API_TOKEN)
   backup [DIR]                 Write a consistent copy of the database
@@ -108,6 +111,8 @@ async function main(): Promise<void> {
   if (command === 'demo') return runDemo();
 
   loadDotEnv();
+  // The demo gateway answers with a simulated model, so it needs no provider key.
+  if (command === 'gateway' && args[0] === 'serve' && args.includes('--demo')) process.env.HOMEPILOT_MODEL_PROVIDER = 'mock';
   const config = loadConfig();
   // iMessage is only wired up for the long-running scheduler. Every other command stays offline.
   const imsg = command === 'run' && config.imessage.enabled ? new ImsgRpc({ cliPath: config.imessage.cliPath, onStderr: (l) => console.error(`[imsg] ${l}`) }) : undefined;
@@ -226,6 +231,18 @@ async function main(): Promise<void> {
             console.error(`[dashboard] not started: ${err instanceof Error ? err.message : String(err)}`);
           }
         }
+        // The model gateway runs in the same process when HOMEPILOT_GATEWAY_ENABLED=true.
+        let gatewayServer: ReturnType<ReturnType<App['gateway']>['createServer']> | undefined;
+        if (config.gateway.enabled) {
+          const server = app.gateway().createServer();
+          try {
+            await listenGateway(server, config.gateway.host, config.gateway.port);
+            gatewayServer = server;
+            console.log(`Model gateway: http://${config.gateway.host}:${config.gateway.port} (needs a gateway key; see "homepilot gateway keys")`);
+          } catch (err) {
+            console.error(`[gateway] not started: ${err instanceof Error ? err.message : String(err)}`);
+          }
+        }
         app.scheduler.start(
           seconds * 1000,
           (err) => console.error(`[scheduler] ${err instanceof Error ? err.message : String(err)}`),
@@ -241,6 +258,7 @@ async function main(): Promise<void> {
           console.log('\nStopping. Pending jobs stay in the database and resume on next start.');
           listener?.stop();
           dashboard?.close();
+          gatewayServer?.close();
           app.close();
           process.exit(0);
         };
@@ -444,6 +462,12 @@ async function main(): Promise<void> {
             if (!k.present) console.log(`    get one: ${k.getUrl} (needed for ${k.requiredWhen})`);
           }
         }
+        break;
+      }
+
+      case 'gateway': {
+        const r = await gatewayCommand(app, config, args, { flag, has, fail });
+        keepOpen = r.keepOpen;
         break;
       }
 

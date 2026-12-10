@@ -375,4 +375,61 @@ CREATE TABLE api_keys (
 );
 `,
   },
+  {
+    version: 5,
+    name: 'model_gateway',
+    sql: `
+-- Which gateway key a model call was made for, and prompt-cache writes (Anthropic bills them apart).
+ALTER TABLE llm_calls ADD COLUMN client_key TEXT;
+ALTER TABLE llm_calls ADD COLUMN cache_write_tokens INTEGER;
+CREATE INDEX idx_llm_calls_client_key ON llm_calls(client_key, ts);
+
+-- Keys that apps (Claude Code, scripts) use to call the gateway. Only a SHA-256 hash is stored.
+CREATE TABLE gateway_keys (
+  id                TEXT PRIMARY KEY,
+  name              TEXT NOT NULL UNIQUE,
+  key_hash          TEXT NOT NULL UNIQUE,
+  key_prefix        TEXT NOT NULL,
+  created_at        TEXT NOT NULL,
+  disabled_at       TEXT,
+  monthly_limit_usd REAL,
+  rpm_limit         INTEGER,
+  last_used_at      TEXT
+);
+
+-- One row per request a client made to the gateway (llm_calls has one row per upstream attempt).
+CREATE TABLE gateway_requests (
+  id                TEXT PRIMARY KEY,
+  ts                TEXT NOT NULL,
+  client_key        TEXT,
+  client_format     TEXT NOT NULL CHECK (client_format IN ('openai','anthropic')),
+  requested_model   TEXT NOT NULL,
+  mode              TEXT CHECK (mode IN ('auto','explicit')),
+  routed_model      TEXT,
+  provider          TEXT,
+  via               TEXT,
+  skill             TEXT,
+  difficulty        INTEGER,
+  route_reason      TEXT,
+  stream            INTEGER NOT NULL DEFAULT 0,
+  passthrough       INTEGER NOT NULL DEFAULT 0,
+  status            INTEGER NOT NULL,
+  outcome           TEXT NOT NULL CHECK (outcome IN ('ok','error','rejected','cancelled')),
+  attempts          INTEGER NOT NULL DEFAULT 0,
+  ttft_ms           INTEGER,
+  latency_ms        INTEGER,
+  input_tokens      INTEGER NOT NULL DEFAULT 0,
+  output_tokens     INTEGER NOT NULL DEFAULT 0,
+  cached_tokens     INTEGER NOT NULL DEFAULT 0,
+  cost_usd          REAL NOT NULL DEFAULT 0,
+  simulated         INTEGER NOT NULL DEFAULT 0,
+  baseline_model    TEXT,
+  baseline_cost_usd REAL,
+  session_id        TEXT,
+  error             TEXT
+);
+CREATE INDEX idx_gateway_requests_ts ON gateway_requests(ts);
+CREATE INDEX idx_gateway_requests_key ON gateway_requests(client_key, ts);
+`,
+  },
 ];

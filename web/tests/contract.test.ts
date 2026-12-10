@@ -8,6 +8,7 @@ import {
   ActivitySchema,
   AgendaSchema,
   ApprovalsSchema,
+  GatewayViewSchema,
   HealthSchema,
   InsightsSchema,
   RemindersSchema,
@@ -40,6 +41,7 @@ const ROUTES = {
   "/api/agent/runs": AgentRunsSchema,
   "/api/agent/run": AgentRunDetailSchema,
   "/api/keys": ApiKeysSchema,
+  "/api/gateway": GatewayViewSchema,
 } as const;
 
 describe("service contract", () => {

@@ -68,6 +68,13 @@ decision on `HOMEPILOT_ROUTING_MODE=auto` for texts. Next: a coding worker that 
 to an existing coding-agent CLI (needs approval: it runs a shell), and tools for agent jobs
 through the policy engine.
 
+**Model gateway: built offline (2026-12-10).** OpenAI- and Anthropic-compatible endpoint with
+`auto` routing, direct provider keys, fallbacks, gateway keys with caps, and a dashboard page
+([gateway.md](gateway.md)). Tried with the real Claude Code CLI in demo mode. Waiting on: a
+first run with real keys on the Mac and `gateway models --check --write`. Next ideas: price
+cache writes properly, learn routing from which requests the user retries, and a coding worker
+that runs Claude Code through the gateway.
+
 ## Smaller items noted along the way
 
 - Recurring tasks (the schema allows for it; no rule engine yet).

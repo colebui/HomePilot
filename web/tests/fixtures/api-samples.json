@@ -5,7 +5,7 @@
     "timezone": "America/Chicago",
     "paused": false,
     "dryRun": true,
-    "schemaVersion": 4,
+    "schemaVersion": 5,
     "jobs": {
       "pending": 2,
       "running": 0,
@@ -39,20 +39,38 @@
       "today": {
         "providerReportedUsd": 0.00021,
         "estimatedUsd": 0,
-        "simulatedUsd": 0.008770655
+        "simulatedUsd": 0.008812064
       },
       "last7Days": {
         "providerReportedUsd": 0.00021,
         "estimatedUsd": 0,
-        "simulatedUsd": 0.008770655
+        "simulatedUsd": 0.008812064
       },
       "thisMonth": {
         "providerReportedUsd": 0.00021,
         "estimatedUsd": 0,
-        "simulatedUsd": 0.008770655
+        "simulatedUsd": 0.008812064
       }
     },
     "byModel": [
+      {
+        "key": "tencent/hy4-flash",
+        "calls": 5,
+        "inputTokens": 561,
+        "outputTokens": 118,
+        "cachedTokens": 0,
+        "realCostUsd": 0,
+        "simulatedCostUsd": 0.000036214
+      },
+      {
+        "key": "deepseek/deepseek-v4.1-flash-1017",
+        "calls": 4,
+        "inputTokens": 1927,
+        "outputTokens": 203,
+        "cachedTokens": 0,
+        "realCostUsd": 0.00021,
+        "simulatedCostUsd": 0.00017685
+      },
       {
         "key": "openai/gpt-6.1-terra",
         "calls": 4,
@@ -61,24 +79,6 @@
         "cachedTokens": 0,
         "realCostUsd": 0,
         "simulatedCostUsd": 0.003833
-      },
-      {
-        "key": "deepseek/deepseek-v4.1-flash-1017",
-        "calls": 3,
-        "inputTokens": 1907,
-        "outputTokens": 159,
-        "cachedTokens": 0,
-        "realCostUsd": 0.00021,
-        "simulatedCostUsd": 0.00014745
-      },
-      {
-        "key": "tencent/hy4-flash",
-        "calls": 3,
-        "inputTokens": 531,
-        "outputTokens": 40,
-        "cachedTokens": 0,
-        "realCostUsd": 0,
-        "simulatedCostUsd": 0.000024205000000000003
       },
       {
         "key": "anthropic/claude-fable-5.2",
@@ -146,6 +146,15 @@
         "simulatedCostUsd": 0.002586
       },
       {
+        "key": "chat",
+        "calls": 2,
+        "inputTokens": 39,
+        "outputTokens": 90,
+        "cachedTokens": 0,
+        "realCostUsd": 0,
+        "simulatedCostUsd": 0.000036528
+      },
+      {
         "key": "intent",
         "calls": 2,
         "inputTokens": 1531,
@@ -171,18 +180,27 @@
         "cachedTokens": 0,
         "realCostUsd": 0,
         "simulatedCostUsd": 0.000645
+      },
+      {
+        "key": "messages",
+        "calls": 1,
+        "inputTokens": 11,
+        "outputTokens": 32,
+        "cachedTokens": 0,
+        "realCostUsd": 0,
+        "simulatedCostUsd": 0.000004881
       }
     ],
     "calls": {
-      "total": 13,
-      "ok": 13,
+      "total": 16,
+      "ok": 16,
       "invalidOutput": 0,
       "errors": 0,
       "blockedByBudget": 0,
       "timeouts": 0,
       "retries": 0,
       "fallbacks": 0,
-      "avgLatencyMs": 2787
+      "avgLatencyMs": 2284
     },
     "workflows": {
       "total": 11,
@@ -423,7 +441,7 @@
       "label": "Tomorrow · Tue Nov 17",
       "items": [
         {
-          "id": "task_a08e88a5c0d94185ba20",
+          "id": "task_04d473d688f14378ad24",
           "title": "Pick up dry cleaning",
           "time": "5:00 PM"
         }
@@ -433,7 +451,7 @@
       "label": "Fri Nov 20",
       "items": [
         {
-          "id": "task_050f4e7c6cad48b49ff5",
+          "id": "task_1a7baecbb21f45808fd3",
           "title": "Pay the water bill",
           "time": "Any time"
         }
@@ -443,7 +461,7 @@
       "label": "Sun Nov 22",
       "items": [
         {
-          "id": "task_1a7379c475ce4d308fdf",
+          "id": "task_fca0bd38260340f29783",
           "title": "Haircut",
           "time": "By end of day"
         }
@@ -452,7 +470,7 @@
   ],
   "/api/tasks": [
     {
-      "id": "task_a08e88a5c0d94185ba20",
+      "id": "task_04d473d688f14378ad24",
       "title": "Pick up dry cleaning",
       "originalRequest": "remind me to pick up dry cleaning tomorrow at 5pm",
       "category": null,
@@ -477,7 +495,7 @@
       "updatedAt": "2026-11-16T15:00:00.000Z"
     },
     {
-      "id": "task_050f4e7c6cad48b49ff5",
+      "id": "task_1a7baecbb21f45808fd3",
       "title": "Pay the water bill",
       "originalRequest": "remind me to pay the water bill by friday",
       "category": null,
@@ -502,7 +520,7 @@
       "updatedAt": "2026-11-16T15:00:00.000Z"
     },
     {
-      "id": "task_1a7379c475ce4d308fdf",
+      "id": "task_fca0bd38260340f29783",
       "title": "Haircut",
       "originalRequest": "I need a haircut sometime this week",
       "category": null,
@@ -529,8 +547,8 @@
   ],
   "/api/approvals": [
     {
-      "id": "apr_fe662ec549e945dba917",
-      "code": "JEH4X",
+      "id": "apr_9870b3d62c3e4d1d915d",
+      "code": "5D8AT",
       "tool": "shopping.place_order",
       "tier": "C",
       "actionHash": "58d8f83b0ba8d17b0ce6ab9b7109df7ba6b3b6e98c749766d8d2cea523262e30",
@@ -734,38 +752,38 @@
       {
         "date": "2026-11-16",
         "realUsd": 0.00021,
-        "simulatedUsd": 0.008770655,
-        "calls": 13
+        "simulatedUsd": 0.008812064000000001,
+        "calls": 16
       }
     ],
     "projectedMonthUsd": 0.00040863944505754374,
     "latency": {
       "overall": {
-        "calls": 13,
-        "p50Ms": 2194,
+        "calls": 16,
+        "p50Ms": 1500,
         "p95Ms": 6711,
         "failureRate": 0
       },
       "byModel": [
         {
-          "model": "openai/gpt-6.1-terra",
-          "calls": 4,
-          "p50Ms": 4944,
-          "p95Ms": 6711,
+          "model": "tencent/hy4-flash",
+          "calls": 5,
+          "p50Ms": 1411,
+          "p95Ms": 1500,
           "failureRate": 0
         },
         {
           "model": "deepseek/deepseek-v4.1-flash-1017",
-          "calls": 3,
-          "p50Ms": 640,
+          "calls": 4,
+          "p50Ms": 1,
           "p95Ms": 2250,
           "failureRate": 0
         },
         {
-          "model": "tencent/hy4-flash",
-          "calls": 3,
-          "p50Ms": 1500,
-          "p95Ms": 1500,
+          "model": "openai/gpt-6.1-terra",
+          "calls": 4,
+          "p50Ms": 4944,
+          "p95Ms": 6711,
           "failureRate": 0
         },
         {
@@ -814,7 +832,7 @@
       "detail": null
     },
     {
-      "id": "wwf_64ca9f8301f4450f8037",
+      "id": "wwf_e95a71a4d07948fca3b5",
       "ts": "2026-11-16T16:00:30.000Z",
       "kind": "text_handled",
       "title": "Marked a task done",
@@ -863,49 +881,49 @@
       "detail": null
     },
     {
-      "id": "wwf_c2171c5097404812a569",
+      "id": "wwf_8c8a7c7ff18e4322a8f1",
       "ts": "2026-11-16T15:00:00.000Z",
       "kind": "text_not_understood",
       "title": "Couldn't read a text",
       "detail": "Needed a model"
     },
     {
-      "id": "wwf_d567645c1ba141348fa9",
+      "id": "wwf_197a981cb8b74a6d92d7",
       "ts": "2026-11-16T15:00:00.000Z",
       "kind": "text_handled",
       "title": "Logged an expense",
       "detail": "No model needed"
     },
     {
-      "id": "wwf_e85d60ef896b41a8b4ac",
+      "id": "wwf_15b8271783ca428ab646",
       "ts": "2026-11-16T15:00:00.000Z",
       "kind": "text_handled",
       "title": "Logged an expense",
       "detail": "No model needed"
     },
     {
-      "id": "wwf_24d692551d9b4bcb9f6d",
+      "id": "wwf_6e334873c7ed405c96e1",
       "ts": "2026-11-16T15:00:00.000Z",
       "kind": "text_handled",
       "title": "Added a task",
       "detail": "No model needed"
     },
     {
-      "id": "wwf_b39247cf6e6a48c3be7e",
+      "id": "wwf_6c0d787a0fa041c89d30",
       "ts": "2026-11-16T15:00:00.000Z",
       "kind": "text_handled",
       "title": "Added a task",
       "detail": "No model needed"
     },
     {
-      "id": "wwf_7468550eb22b4f499cf0",
+      "id": "wwf_bb179f62e814421f916f",
       "ts": "2026-11-16T15:00:00.000Z",
       "kind": "text_handled",
       "title": "Added a task",
       "detail": "No model needed"
     },
     {
-      "id": "wwf_ec9c951f075f44a9834b",
+      "id": "wwf_c7fc38164f194f54b604",
       "ts": "2026-11-16T15:00:00.000Z",
       "kind": "text_handled",
       "title": "Added a task",
@@ -914,14 +932,14 @@
   ],
   "/api/reminders": [
     {
-      "id": "rem_9d17cd79320f4ab29c8a",
-      "taskId": "task_a08e88a5c0d94185ba20",
+      "id": "rem_1a57dae38a4145f38bdc",
+      "taskId": "task_04d473d688f14378ad24",
       "title": "Pick up dry cleaning",
       "fireAt": "2026-11-17T23:00:00.000Z"
     },
     {
-      "id": "rem_536dd162b3bb4477934d",
-      "taskId": "task_050f4e7c6cad48b49ff5",
+      "id": "rem_be216d92273d48518f16",
+      "taskId": "task_1a7baecbb21f45808fd3",
       "title": "Pay the water bill",
       "fireAt": "2026-11-20T15:00:00.000Z"
     }
@@ -1037,7 +1055,7 @@
     },
     "recent": [
       {
-        "id": "exp_b109ae883fee4d549a5d",
+        "id": "exp_23b1c9d4d5b0447a88c0",
         "spentAt": "2026-11-16T15:00:00.000Z",
         "amountUsd": 23.4,
         "merchant": "H-E-B",
@@ -1047,7 +1065,7 @@
         "createdAt": "2026-11-16T15:00:00.000Z"
       },
       {
-        "id": "exp_f542255040c64c9daec3",
+        "id": "exp_0cba4abe1e9e41c4a914",
         "spentAt": "2026-11-15T18:00:00.000Z",
         "amountUsd": 45,
         "merchant": null,
@@ -1936,14 +1954,14 @@
         "fromConfig": true,
         "enabled": true,
         "measured": {
-          "calls": 3,
+          "calls": 4,
           "okRate": 1,
           "p50LatencyMs": 640,
           "p95LatencyMs": 2250,
           "p50TtftMs": 1539,
-          "avgOutputTps": 90.014064697609,
+          "avgOutputTps": 105637.57331568202,
           "costUsd": 0.00021,
-          "simulatedCostUsd": 0.00014745,
+          "simulatedCostUsd": 0.00017685000000000002,
           "testPassRate": 1,
           "jobAttempts": 1
         },
@@ -2047,14 +2065,14 @@
         "fromConfig": true,
         "enabled": true,
         "measured": {
-          "calls": 3,
+          "calls": 5,
           "okRate": 1,
-          "p50LatencyMs": 1500,
+          "p50LatencyMs": 1411,
           "p95LatencyMs": 1500,
           "p50TtftMs": 1322,
-          "avgOutputTps": 89.88764044943821,
+          "avgOutputTps": 8896.810761480458,
           "costUsd": 0,
-          "simulatedCostUsd": 0.000024205,
+          "simulatedCostUsd": 0.000036214,
           "testPassRate": 0,
           "jobAttempts": 1
         },
@@ -2672,26 +2690,8 @@
   },
   "/api/agent/runs": [
     {
-      "id": "run_1d5509d52d1843c39ea7",
-      "correlationId": "wf_6e1494c91b934b3598b7",
-      "channel": "samples",
-      "startedAt": "2026-11-16T16:00:30.000Z",
-      "finishedAt": "2026-11-16T16:00:30.000Z",
-      "status": "succeeded",
-      "summary": "Handle: compare two options for a weekend trip and make a poster image",
-      "orchestratorModel": "openai/gpt-6.1-terra",
-      "plannedBy": "model",
-      "jobs": 4,
-      "attempts": 5,
-      "escalations": 1,
-      "costUsd": 0.003369005,
-      "simulated": true,
-      "images": 1,
-      "error": null
-    },
-    {
-      "id": "run_13c351330a25405483c1",
-      "correlationId": "wf_d5f25b264d594b98a5b9",
+      "id": "run_d63a4b91629c4cbcb7f9",
+      "correlationId": "wf_22c3ed53d3af4ed88ca4",
       "channel": "samples",
       "startedAt": "2026-11-16T16:00:30.000Z",
       "finishedAt": "2026-11-16T16:00:30.000Z",
@@ -2706,12 +2706,30 @@
       "simulated": true,
       "images": 0,
       "error": null
+    },
+    {
+      "id": "run_4a43b49e50b84b4db988",
+      "correlationId": "wf_a5faa30c06cb4264927d",
+      "channel": "samples",
+      "startedAt": "2026-11-16T16:00:30.000Z",
+      "finishedAt": "2026-11-16T16:00:30.000Z",
+      "status": "succeeded",
+      "summary": "Handle: compare two options for a weekend trip and make a poster image",
+      "orchestratorModel": "openai/gpt-6.1-terra",
+      "plannedBy": "model",
+      "jobs": 4,
+      "attempts": 5,
+      "escalations": 1,
+      "costUsd": 0.003369005,
+      "simulated": true,
+      "images": 1,
+      "error": null
     }
   ],
   "/api/agent/run": {
     "run": {
-      "id": "run_1d5509d52d1843c39ea7",
-      "correlationId": "wf_6e1494c91b934b3598b7",
+      "id": "run_4a43b49e50b84b4db988",
+      "correlationId": "wf_a5faa30c06cb4264927d",
       "channel": "samples",
       "startedAt": "2026-11-16T16:00:30.000Z",
       "finishedAt": "2026-11-16T16:00:30.000Z",
@@ -3033,6 +3051,74 @@
       "lastCheck": null
     },
     {
+      "label": "anthropic:default",
+      "secretName": "ANTHROPIC_API_KEY",
+      "provider": "anthropic",
+      "purpose": "Model gateway: Claude models called directly (prompt caching and thinking work fully). Optional.",
+      "getUrl": "https://platform.claude.com/settings/keys",
+      "requiredWhen": "optional: without it the gateway reaches Claude through OpenRouter",
+      "present": false,
+      "source": "missing",
+      "fingerprint": null,
+      "monthSpendUsd": 0,
+      "monthSimulatedUsd": 0,
+      "monthCalls": 0,
+      "monthlyLimitUsd": null,
+      "lastCheckedAt": null,
+      "lastCheck": null
+    },
+    {
+      "label": "openai:default",
+      "secretName": "OPENAI_API_KEY",
+      "provider": "openai",
+      "purpose": "Model gateway: OpenAI models called directly. Optional.",
+      "getUrl": "https://platform.openai.com/api-keys",
+      "requiredWhen": "optional: without it the gateway reaches OpenAI models through OpenRouter",
+      "present": false,
+      "source": "missing",
+      "fingerprint": null,
+      "monthSpendUsd": 0,
+      "monthSimulatedUsd": 0,
+      "monthCalls": 0,
+      "monthlyLimitUsd": null,
+      "lastCheckedAt": null,
+      "lastCheck": null
+    },
+    {
+      "label": "google:default",
+      "secretName": "GEMINI_API_KEY",
+      "provider": "google",
+      "purpose": "Model gateway: Gemini models called directly (Google AI Studio key). Optional.",
+      "getUrl": "https://aistudio.google.com/apikey",
+      "requiredWhen": "optional: without it the gateway reaches Gemini through OpenRouter",
+      "present": false,
+      "source": "missing",
+      "fingerprint": null,
+      "monthSpendUsd": 0,
+      "monthSimulatedUsd": 0,
+      "monthCalls": 0,
+      "monthlyLimitUsd": null,
+      "lastCheckedAt": null,
+      "lastCheck": null
+    },
+    {
+      "label": "deepseek:default",
+      "secretName": "DEEPSEEK_API_KEY",
+      "provider": "deepseek",
+      "purpose": "Model gateway: DeepSeek models called directly. Optional.",
+      "getUrl": "https://platform.deepseek.com/api_keys",
+      "requiredWhen": "optional: without it the gateway reaches DeepSeek through OpenRouter",
+      "present": false,
+      "source": "missing",
+      "fingerprint": null,
+      "monthSpendUsd": 0,
+      "monthSimulatedUsd": 0,
+      "monthCalls": 0,
+      "monthlyLimitUsd": null,
+      "lastCheckedAt": null,
+      "lastCheck": null
+    },
+    {
       "label": "artificialanalysis:default",
       "secretName": "ARTIFICIAL_ANALYSIS_API_KEY",
       "provider": "artificialanalysis",
@@ -3050,10 +3136,237 @@
       "lastCheck": null
     }
   ],
+  "/api/gateway": {
+    "enabled": false,
+    "url": "http://127.0.0.1:8788",
+    "simulated": true,
+    "claudeNames": "pass",
+    "savingsBaseline": "anthropic/claude-sonnet-5.5",
+    "monthlyUsd": 50,
+    "monthSpendUsd": 0,
+    "modelMapError": null,
+    "summary": {
+      "requests": 3,
+      "ok": 3,
+      "errors": 0,
+      "rejected": 0,
+      "cancelled": 0,
+      "rescued": 0,
+      "autoRouted": 3,
+      "spendUsd": 0,
+      "simulatedUsd": 0.000041409,
+      "baselineUsd": 0.00132,
+      "savingsUsd": 0.001278591,
+      "inputTokens": 50,
+      "outputTokens": 122,
+      "cachedTokens": 0,
+      "ttftP50Ms": 1,
+      "ttftP95Ms": 62,
+      "latencyP50Ms": 5
+    },
+    "byModel": [
+      {
+        "model": "tencent/hy4-flash",
+        "provider": "mock",
+        "requests": 2,
+        "errors": 0,
+        "costUsd": 0.000012009000000000001,
+        "ttftP50Ms": 1,
+        "outputTps": 22107
+      },
+      {
+        "model": "deepseek/deepseek-v4.1-flash-1017",
+        "provider": "mock",
+        "requests": 1,
+        "errors": 0,
+        "costUsd": 0.0000294,
+        "ttftP50Ms": 0,
+        "outputTps": 211185
+      }
+    ],
+    "byProvider": [
+      {
+        "provider": "mock",
+        "attempts": 3,
+        "failures": 0,
+        "failureRate": 0,
+        "ttftP50Ms": 1,
+        "costUsd": 0.000041409,
+        "lastError": null
+      }
+    ],
+    "daily": [
+      {
+        "day": "2026-11-16",
+        "requests": 3,
+        "costUsd": 0.000041409,
+        "savingsUsd": 0.001278591
+      }
+    ],
+    "recent": [
+      {
+        "id": "gwr_3eca4935a43d403babdd",
+        "ts": "2026-11-16T16:00:30.000Z",
+        "clientKey": "claude-code",
+        "format": "anthropic",
+        "requestedModel": "auto",
+        "mode": "auto",
+        "routedModel": "tencent/hy4-flash",
+        "provider": "mock",
+        "skill": "general",
+        "difficulty": 1,
+        "reason": "general difficulty 1 needs a score of 0; tencent/hy4-flash is the cheapest enabled model that does (score 37) [short, simple ask]",
+        "stream": false,
+        "passthrough": false,
+        "status": 200,
+        "outcome": "ok",
+        "attempts": 1,
+        "ttftMs": 62,
+        "latencyMs": 310,
+        "inputTokens": 11,
+        "outputTokens": 32,
+        "cachedTokens": 0,
+        "costUsd": 0.000004881,
+        "simulated": true,
+        "baselineModel": "anthropic/claude-sonnet-5.5",
+        "baselineCostUsd": 0.000342,
+        "error": null
+      },
+      {
+        "id": "gwr_c3242afbe77b4245a9fa",
+        "ts": "2026-11-16T16:00:30.000Z",
+        "clientKey": "claude-code",
+        "format": "openai",
+        "requestedModel": "auto",
+        "mode": "auto",
+        "routedModel": "deepseek/deepseek-v4.1-flash-1017",
+        "provider": "mock",
+        "skill": "coding",
+        "difficulty": 2,
+        "reason": "coding difficulty 2 needs a score of 35; deepseek/deepseek-v4.1-flash-1017 is the cheapest enabled model that does (score 44) [code in prompt]",
+        "stream": false,
+        "passthrough": true,
+        "status": 200,
+        "outcome": "ok",
+        "attempts": 1,
+        "ttftMs": 0,
+        "latencyMs": 1,
+        "inputTokens": 20,
+        "outputTokens": 44,
+        "cachedTokens": 0,
+        "costUsd": 0.0000294,
+        "simulated": true,
+        "baselineModel": "anthropic/claude-sonnet-5.5",
+        "baselineCostUsd": 0.00048,
+        "error": null
+      },
+      {
+        "id": "gwr_a3e51c4157814d7192d4",
+        "ts": "2026-11-16T16:00:30.000Z",
+        "clientKey": "claude-code",
+        "format": "openai",
+        "requestedModel": "auto",
+        "mode": "auto",
+        "routedModel": "tencent/hy4-flash",
+        "provider": "mock",
+        "skill": "general",
+        "difficulty": 1,
+        "reason": "general difficulty 1 needs a score of 0; tencent/hy4-flash is the cheapest enabled model that does (score 37) [short, simple ask]",
+        "stream": false,
+        "passthrough": true,
+        "status": 200,
+        "outcome": "ok",
+        "attempts": 1,
+        "ttftMs": 1,
+        "latencyMs": 5,
+        "inputTokens": 19,
+        "outputTokens": 46,
+        "cachedTokens": 0,
+        "costUsd": 0.000007128000000000001,
+        "simulated": true,
+        "baselineModel": "anthropic/claude-sonnet-5.5",
+        "baselineCostUsd": 0.000498,
+        "error": null
+      }
+    ],
+    "keys": [
+      {
+        "id": "gwk_2be8c78b0b4f4df089c2",
+        "name": "claude-code",
+        "prefix": "hpk-m3fY...",
+        "createdAt": "2026-11-16T16:00:30.000Z",
+        "disabledAt": null,
+        "monthlyLimitUsd": 20,
+        "rpmLimit": null,
+        "lastUsedAt": "2026-11-16T16:00:30.000Z",
+        "monthSpendUsd": 0,
+        "monthSimulatedUsd": 0.000041409,
+        "monthRequests": 3
+      }
+    ],
+    "providers": [
+      {
+        "name": "anthropic",
+        "label": "Anthropic",
+        "keyLabel": "anthropic:default",
+        "secretName": "ANTHROPIC_API_KEY",
+        "keyPresent": false,
+        "disabled": false,
+        "format": "anthropic",
+        "modelsServed": 1,
+        "docsUrl": "https://platform.claude.com/docs/en/about-claude/models/overview"
+      },
+      {
+        "name": "openai",
+        "label": "OpenAI",
+        "keyLabel": "openai:default",
+        "secretName": "OPENAI_API_KEY",
+        "keyPresent": false,
+        "disabled": false,
+        "format": "openai",
+        "modelsServed": 1,
+        "docsUrl": "https://platform.openai.com/docs/models"
+      },
+      {
+        "name": "google",
+        "label": "Google Gemini",
+        "keyLabel": "google:default",
+        "secretName": "GEMINI_API_KEY",
+        "keyPresent": false,
+        "disabled": false,
+        "format": "openai",
+        "modelsServed": 1,
+        "docsUrl": "https://ai.google.dev/gemini-api/docs/models"
+      },
+      {
+        "name": "deepseek",
+        "label": "DeepSeek",
+        "keyLabel": "deepseek:default",
+        "secretName": "DEEPSEEK_API_KEY",
+        "keyPresent": false,
+        "disabled": false,
+        "format": "openai",
+        "modelsServed": 1,
+        "docsUrl": "https://api-docs.deepseek.com/quick_start/pricing"
+      },
+      {
+        "name": "openrouter",
+        "label": "OpenRouter",
+        "keyLabel": "openrouter:default",
+        "secretName": "OPENROUTER_API_KEY",
+        "keyPresent": false,
+        "disabled": false,
+        "format": "openai",
+        "modelsServed": 5,
+        "docsUrl": "https://openrouter.ai/models"
+      }
+    ],
+    "health": []
+  },
   "POST /api/say": {
     "authorized": true,
     "reply": "Tomorrow · Tue Nov 17\n5:00 PM · Pick up dry cleaning\n\nFri Nov 20\nAny time · Pay the water bill\n\nSun Nov 22\nBy end of day · Haircut",
-    "correlationId": "wf_5c760602471d4cb8b238",
+    "correlationId": "wf_9de70405b40c4da5afd0",
     "understoodBy": "deterministic",
     "command": "list"
   }

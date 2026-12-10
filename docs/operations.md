@@ -64,6 +64,18 @@ Artificial Analysis (free key from https://artificialanalysis.ai/data-api, put i
 The refresh rewrites `rankings/artificialanalysis.json`; commit it if you want the new data in
 the repository. A running service picks up a new file on restart.
 
+## Model gateway
+
+Optional. Lets Claude Code and other apps use HomePilot as their model endpoint
+([gateway.md](gateway.md)). Direct provider keys are optional; put them in `.env` or the Keychain.
+
+```bash
+./bin/homepilot gateway models --check --write   # once: confirm each provider's model names
+./bin/homepilot gateway keys create claude-code --limit 40
+./bin/homepilot gateway serve                    # or HOMEPILOT_GATEWAY_ENABLED=true with `run`
+./bin/homepilot gateway status
+```
+
 ## Running the scheduler
 
 By hand: `./bin/homepilot run` (Ctrl+C stops it cleanly).

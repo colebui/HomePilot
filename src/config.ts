@@ -123,6 +123,48 @@ const EnvSchema = z.object({
   HOMEPILOT_AGENT_MAX_OUTPUT_TOKENS: int(4096, 64, 64_000),
   ARTIFICIAL_ANALYSIS_API_KEY: z.string().optional(),
 
+  /** The model gateway: an OpenAI- and Anthropic-compatible endpoint for other apps (Claude Code, SDKs). */
+  HOMEPILOT_GATEWAY_ENABLED: bool(false),
+  HOMEPILOT_GATEWAY_HOST: z.string().optional().default('127.0.0.1'),
+  HOMEPILOT_GATEWAY_PORT: int(8788, 1, 65_535),
+  /** Gateway-wide monthly cap in USD, separate from HOMEPILOT_MONTHLY_BUDGET_USD. 0 = none. */
+  HOMEPILOT_GATEWAY_MONTHLY_USD: num(50, 0, 1_000_000),
+  /** pass = a Claude model name means that model; route = it is a difficulty hint for auto routing. */
+  HOMEPILOT_GATEWAY_CLAUDE_NAMES: z.enum(['pass', 'route']).optional().default('pass'),
+  HOMEPILOT_GATEWAY_SAVINGS_BASELINE: z.string().optional().default('anthropic/claude-sonnet-5.5'),
+  HOMEPILOT_GATEWAY_MAX_MODELS: int(3, 1, 10),
+  HOMEPILOT_GATEWAY_MAX_ATTEMPTS: int(6, 1, 20),
+  HOMEPILOT_GATEWAY_STICKY_MINUTES: int(60, 0, 24 * 60),
+  HOMEPILOT_GATEWAY_FIRST_BYTE_TIMEOUT_MS: int(60_000, 1000, 600_000),
+  HOMEPILOT_GATEWAY_IDLE_TIMEOUT_MS: int(120_000, 1000, 900_000),
+  HOMEPILOT_GATEWAY_MAX_BODY_MB: int(32, 1, 256),
+  HOMEPILOT_GATEWAY_MODEL_MAP: z.string().optional().default('./config/gateway-models.json'),
+  /** JSON object of extra model names, e.g. {"cheap":"auto:general"}. */
+  HOMEPILOT_GATEWAY_ALIASES: z
+    .string()
+    .optional()
+    .transform((v, ctx) => {
+      if (v === undefined || v.trim() === '') return {} as Record<string, string>;
+      try {
+        const o: unknown = JSON.parse(v);
+        if (typeof o !== 'object' || o === null || Array.isArray(o) || Object.values(o).some((x) => typeof x !== 'string')) throw new Error('shape');
+        return o as Record<string, string>;
+      } catch {
+        ctx.addIssue({ code: 'custom', message: 'expected a JSON object of name -> model, e.g. {"cheap":"auto:general"}' });
+        return z.NEVER;
+      }
+    }),
+  /** Providers the gateway must not use even when their key is present. */
+  HOMEPILOT_GATEWAY_DISABLED_PROVIDERS: csv([]).transform((list, ctx) => {
+    const known = ['anthropic', 'openai', 'google', 'deepseek', 'openrouter'];
+    const bad = list.filter((p) => !known.includes(p));
+    if (bad.length) {
+      ctx.addIssue({ code: 'custom', message: `unknown provider(s) ${bad.join(', ')}; use ${known.join(', ')}` });
+      return z.NEVER;
+    }
+    return list as ('anthropic' | 'openai' | 'google' | 'deepseek' | 'openrouter')[];
+  }),
+
   HOMEPILOT_MONTHLY_BUDGET_USD: num(20, 0, 100_000),
   /** Optional monthly budget for personal expenses texted to HomePilot. 0 = none. */
   HOMEPILOT_SPENDING_BUDGET_USD: num(0, 0, 10_000_000),
@@ -199,6 +241,23 @@ export interface Config {
     plannerDifficulty: 1 | 2 | 3 | 4 | 5;
     timeoutMs: number;
     maxOutputTokens: number;
+  };
+  gateway: {
+    enabled: boolean;
+    host: string;
+    port: number;
+    monthlyUsd: number;
+    claudeNames: 'pass' | 'route';
+    savingsBaseline: string;
+    maxModels: number;
+    maxAttempts: number;
+    stickyMinutes: number;
+    firstByteTimeoutMs: number;
+    idleTimeoutMs: number;
+    maxBodyBytes: number;
+    modelMapPath: string;
+    aliases: Record<string, string>;
+    disabledProviders: ('anthropic' | 'openai' | 'google' | 'deepseek' | 'openrouter')[];
   };
   budget: {
     monthlyUsd: number;
@@ -285,6 +344,23 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       plannerDifficulty: e.HOMEPILOT_AGENT_PLANNER_DIFFICULTY as 1 | 2 | 3 | 4 | 5,
       timeoutMs: e.HOMEPILOT_AGENT_TIMEOUT_MS,
       maxOutputTokens: e.HOMEPILOT_AGENT_MAX_OUTPUT_TOKENS,
+    },
+    gateway: {
+      enabled: e.HOMEPILOT_GATEWAY_ENABLED,
+      host: e.HOMEPILOT_GATEWAY_HOST,
+      port: e.HOMEPILOT_GATEWAY_PORT,
+      monthlyUsd: e.HOMEPILOT_GATEWAY_MONTHLY_USD,
+      claudeNames: e.HOMEPILOT_GATEWAY_CLAUDE_NAMES,
+      savingsBaseline: e.HOMEPILOT_GATEWAY_SAVINGS_BASELINE,
+      maxModels: e.HOMEPILOT_GATEWAY_MAX_MODELS,
+      maxAttempts: e.HOMEPILOT_GATEWAY_MAX_ATTEMPTS,
+      stickyMinutes: e.HOMEPILOT_GATEWAY_STICKY_MINUTES,
+      firstByteTimeoutMs: e.HOMEPILOT_GATEWAY_FIRST_BYTE_TIMEOUT_MS,
+      idleTimeoutMs: e.HOMEPILOT_GATEWAY_IDLE_TIMEOUT_MS,
+      maxBodyBytes: e.HOMEPILOT_GATEWAY_MAX_BODY_MB * 1024 * 1024,
+      modelMapPath: e.HOMEPILOT_GATEWAY_MODEL_MAP,
+      aliases: e.HOMEPILOT_GATEWAY_ALIASES,
+      disabledProviders: e.HOMEPILOT_GATEWAY_DISABLED_PROVIDERS,
     },
     budget: {
       monthlyUsd: e.HOMEPILOT_MONTHLY_BUDGET_USD,

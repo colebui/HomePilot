@@ -34,6 +34,10 @@ export interface LlmCallRecord {
   generationId?: string;
   upstreamProvider?: string;
   finishReason?: string;
+  /** Gateway key name the call was made for (gateway traffic only). */
+  clientKey?: string;
+  /** Prompt-cache writes, already counted in usage.inputTokens. */
+  cacheWriteTokens?: number;
 }
 
 export interface WorkflowHandle {
@@ -110,8 +114,9 @@ export class Telemetry {
          input_tokens, output_tokens, cached_tokens, cost_usd, cost_kind, price_source, price_source_ts,
          latency_ms, timed_out, attempt, is_fallback, outcome, error_category,
          baseline_model, baseline_cost_usd, baseline_price_date, baseline_note,
-         ttft_ms, output_tps, skill, difficulty, key_label, generation_id, upstream_provider, finish_reason)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         ttft_ms, output_tps, skill, difficulty, key_label, generation_id, upstream_provider, finish_reason,
+         client_key, cache_write_tokens)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       this.clock.now().toISOString(),
       rec.correlationId,
@@ -146,6 +151,8 @@ export class Telemetry {
       rec.generationId ?? null,
       rec.upstreamProvider ?? null,
       rec.finishReason ?? null,
+      rec.clientKey ?? null,
+      rec.cacheWriteTokens ?? null,
     );
     return id;
   }
@@ -207,22 +214,34 @@ export class Telemetry {
    * Model spend so far this calendar month (local time zone).
    * Simulated cost is excluded unless asked for: it was never billed.
    */
-  monthSpendUsd(opts: { includeSimulated?: boolean; keyLabel?: string } = {}): number {
+  /**
+   * This month's model spend. `workflow` / `excludeWorkflow` split HomePilot's own spend from the
+   * gateway's (workflow "gateway"), which has its own budget.
+   */
+  monthSpendUsd(opts: { includeSimulated?: boolean; keyLabel?: string; clientKey?: string; workflow?: string; excludeWorkflow?: string } = {}): number {
     const from = startOfLocalMonth(this.clock.now(), this.opts.timezone).toISOString();
     const kinds = opts.includeSimulated
       ? "('provider_reported','estimated','simulated')"
       : "('provider_reported','estimated')";
+    const where: string[] = ['ts >= ?', `cost_kind IN ${kinds}`];
+    const args: string[] = [from];
     if (opts.keyLabel !== undefined) {
-      return this.db.get<{ total: number }>(
-        `SELECT COALESCE(SUM(cost_usd), 0) AS total FROM llm_calls WHERE ts >= ? AND cost_kind IN ${kinds} AND key_label = ?`,
-        from,
-        opts.keyLabel,
-      )!.total;
+      where.push('key_label = ?');
+      args.push(opts.keyLabel);
     }
-    return this.db.get<{ total: number }>(
-      `SELECT COALESCE(SUM(cost_usd), 0) AS total FROM llm_calls WHERE ts >= ? AND cost_kind IN ${kinds}`,
-      from,
-    )!.total;
+    if (opts.clientKey !== undefined) {
+      where.push('client_key = ?');
+      args.push(opts.clientKey);
+    }
+    if (opts.workflow !== undefined) {
+      where.push('workflow = ?');
+      args.push(opts.workflow);
+    }
+    if (opts.excludeWorkflow !== undefined) {
+      where.push('workflow <> ?');
+      args.push(opts.excludeWorkflow);
+    }
+    return this.db.get<{ total: number }>(`SELECT COALESCE(SUM(cost_usd), 0) AS total FROM llm_calls WHERE ${where.join(' AND ')}`, ...args)!.total;
   }
 
   /** Everything one unit of work has cost so far (simulated cost included: callers decide). */
