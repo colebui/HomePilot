@@ -39,7 +39,7 @@ async function Upcoming() {
   return (
     <>
       {hp.mode === "demo" && <DemoBanner />}
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           {agenda.length === 0 && <Empty>Your list is empty. Text HomePilot something like &ldquo;remind me to call the dentist tomorrow at 10&rdquo;.</Empty>}
           {agenda.map((g) => (

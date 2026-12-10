@@ -81,7 +81,7 @@ async function Spend() {
           </div>
         )}
 
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <Card
             title="Day to day this month"
             className="lg:col-span-2"
@@ -211,7 +211,7 @@ async function Spend() {
           <Meter fraction={ai.usedFraction} marker={ai.projectedFraction} label="Model spend against monthly cap" />
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <Card title="Model spend, last 30 days" className="lg:col-span-2">
             <BarChart
               label="Model spend per day, last 30 days"

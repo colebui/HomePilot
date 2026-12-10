@@ -180,7 +180,7 @@ async function Models() {
         </p>
       </Card>
 
-      <div className="mb-4 grid gap-4 lg:grid-cols-3">
+      <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card title="Intelligence Index">
           <ol className="space-y-1.5 text-sm">
             {view.leaderboards.llm.slice(0, 10).map((r, i) => (
