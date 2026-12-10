@@ -155,3 +155,40 @@ export async function setKeyLimit(_prev: KeyLimitState, form: FormData): Promise
     return { error: failure(err) };
   }
 }
+
+export interface GatewayKeyState {
+  error: string | null;
+  /** The new key, shown once. It is never stored by the dashboard. */
+  key?: string;
+  name?: string;
+}
+
+const GatewayKeyName = z.string().trim().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/);
+
+/** Make a gateway key for an app (Claude Code, a script). The key comes back once. */
+export async function createGatewayKey(_prev: GatewayKeyState, form: FormData): Promise<GatewayKeyState> {
+  const name = GatewayKeyName.safeParse(form.get("name"));
+  const raw = String(form.get("limit") ?? "").trim();
+  const limit = raw === "" ? null : Number(raw);
+  if (!name.success) return { error: "Name the key with lowercase letters, digits, dots, dashes or underscores (up to 40)." };
+  if (limit !== null && (!Number.isFinite(limit) || limit < 0 || limit > 100_000)) return { error: "Enter a monthly cap in dollars, or leave it empty for no cap." };
+  try {
+    const made = await (await getHomePilot()).createGatewayKey(name.data, limit);
+    refresh();
+    return { error: null, key: made.key, name: made.record.name };
+  } catch (err) {
+    return { error: failure(err) };
+  }
+}
+
+export async function setGatewayKeyDisabled(name: string, disabled: boolean): Promise<{ ok: boolean; error?: string }> {
+  const parsed = GatewayKeyName.safeParse(name);
+  if (!parsed.success || typeof disabled !== "boolean") return { ok: false, error: "Unknown key." };
+  try {
+    await (await getHomePilot()).updateGatewayKey(parsed.data, { disabled });
+    refresh();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: failure(err) };
+  }
+}

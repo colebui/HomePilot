@@ -53,6 +53,12 @@ single-use approvals bound to the exact action, and every model call is logged w
   checked by automatic tests, and failing jobs move to a stronger model. Models that keep
   failing a skill get passed over. Time to first token, speed, spend per key and per-key caps are
   tracked. See [docs/routing.md](docs/routing.md), which also answers "do we need a harness?".
+- **Your own OpenRouter.** A model gateway with OpenAI- and Anthropic-compatible endpoints, so
+  Claude Code, SDKs and scripts can point at HomePilot. `model: "auto"` picks the cheapest good
+  enough model, requests go straight to the provider with your keys, failures fall back before
+  the first token, and every request is booked with its cost, TTFT and savings. Same-format
+  requests are passed through untouched, so prompt caching and thinking keep working. See
+  [docs/gateway.md](docs/gateway.md).
 - **Honest cost reporting.** Provider-reported charges, estimates, and simulated demo numbers
   are kept apart and labelled. The report also shows what share of the work never needed a model.
 - **Expenses by text.** "spent $23 at H-E-B", "paid 45 for gas yesterday", "$12 lunch at
@@ -61,7 +67,7 @@ single-use approvals bound to the exact action, and every model call is logged w
 - **Web dashboard** in [`web/`](web/README.md): Next.js 16 (App Router, Server Components,
   Server Actions), Today, Upcoming, Activity and Spending pages, a contract test against the
   real service, and a public demo mode with generated data.
-- **234 offline service tests**, 59 dashboard tests and browser smoke tests, a 13-step dry-run
+- **262 offline service tests**, 61 dashboard tests and browser smoke tests, a 13-step dry-run
   demo, and no API key needed for any of them.
 
 Stack: TypeScript, Node.js 22.13+, the built-in `node:sqlite` (no native add-ons), zod for
@@ -76,7 +82,7 @@ web/  Next.js app ──server-side fetch, Bearer token──▶  HomePilot serv
        └─ the token never reaches the browser                   └─ SQLite
 ```
 
-Seven pages, each answering a question you would ask an assistant:
+Eight pages, each answering a question you would ask an assistant:
 
 | Page | Answers |
 | --- | --- |
@@ -86,6 +92,7 @@ Seven pages, each answering a question you would ask an assistant:
 | **Spending** | My spending this month against a budget, by day and category, with a month-end projection; then what HomePilot costs: model spend against its cap, cost per text, share of texts that needed no model, response times and failures per model, and the same calls priced on Claude alone |
 | **Agent** | Ask for something; see each run's jobs, which model did each, every failed check and escalation, time to first token and cost |
 | **Models** | The checklist of models the router may use, who it would pick for each skill and difficulty, rankings, and measured TTFT, latency, test pass rate and spend per model |
+| **Gateway** | What the model gateway did this month: requests, spend, savings against a baseline model, TTFT, fallbacks, each provider's health and each model's speed, the app keys (make one here), the last 30 requests, and how to connect Claude Code |
 | **Keys** | Which API keys HomePilot can find (by fingerprint), what each spent this month, and a monthly cap |
 
 How it's built, briefly: every service response is parsed with a zod schema before a component
@@ -106,6 +113,7 @@ screen-reader accessible, and work in light and dark mode. Details in [web/READM
 | Policy and approvals | **Working** | Tiers A/B/C, default-deny scopes, hash-bound single-use approvals, kill switch |
 | Usage and cost tracking | **Working** | Per call, per feature, budget alerts, hypothetical Claude-only comparison, TTFT and speed, spend per API key |
 | Auto routing, orchestrator, escalation | **Built, offline only** | Tested with simulated models; not yet run against real models or deployed to the Mac |
+| Model gateway | **Built, offline only** | Tested against fake providers and the real Claude Code CLI in demo mode; no real provider call yet |
 | Rankings | **Seeded by hand** | From Artificial Analysis's public pages on 2026-12-10; `rankings refresh` needs a free Data API key |
 | iMessage | **Working on the Mac mini** | Reads your texts, replies, and texts reminders through `imsg`. Off by default |
 | Model calls | **Working through OpenRouter** | Mock provider by default; live since 2026-11-17 |
@@ -168,6 +176,7 @@ real on a Mac (iMessage, launchd, dashboard), follow [docs/operations.md](docs/o
 | `agent "<request>"` | Run the orchestrator and print every job, try, model, TTFT and cost |
 | `models list / enable / disable / pick` | The model checklist, and why the router would pick a model |
 | `rankings show / refresh` | Rankings freshness; refresh from the Artificial Analysis Data API |
+| `gateway serve / keys / models / route / status` | The model gateway: start it, make app keys, check provider model names, preview a route |
 | `keys`, `keys check`, `keys limit` | API key status, OpenRouter usage check, monthly caps |
 | `imessage status`, `imessage send-test` | Check the iMessage setup, send one test text |
 | `serve` | Dashboard only, at `http://127.0.0.1:8787` |
@@ -242,6 +251,7 @@ chat, a ticket or a commit; `.env` is git-ignored.
 | **OpenRouter API key** | Real model calls (`HOMEPILOT_MODEL_PROVIDER=openrouter`) | https://openrouter.ai/keys. Set a credit limit on the key | `OPENROUTER_API_KEY=` in `.env`, or the Keychain (below) |
 | **Dashboard token** | The dashboard | Generate one: `openssl rand -hex 32` | `HOMEPILOT_API_TOKEN=` in `.env` |
 | **Your iMessage handle** | The allowlist of who may text commands, and where reminders go | Your phone number or Apple ID email | `HOMEPILOT_ALLOWED_SENDERS` and `HOMEPILOT_NOTIFY_HANDLE` in `.env`. Not a secret, but personal |
+| **Direct provider keys** (optional) | The model gateway calling Anthropic, OpenAI, Gemini or DeepSeek directly | Each provider's console | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY` in `.env` or the Keychain |
 | **Google OAuth client** | Phase 2 calendar (not written yet) | Google Cloud Console, "Desktop app" client | Placeholders in `.env.example`. Do not create one yet |
 
 HomePilot reads the environment first, then the macOS Keychain under service `homepilot`
@@ -257,6 +267,7 @@ security add-generic-password -U -s homepilot -a OPENROUTER_API_KEY -w
 - [docs/architecture.md](docs/architecture.md): design, diagram, delivery guarantees, risks and assumptions
 - [docs/security-model.md](docs/security-model.md): tiers, approvals, prompt injection, known gaps
 - [docs/routing.md](docs/routing.md): auto routing, the orchestrator, escalation, rankings, and whether a harness is needed
+- [docs/gateway.md](docs/gateway.md): the model gateway, Claude Code setup, auto routing, fallbacks, keys and savings
 - [docs/cost-methodology.md](docs/cost-methodology.md): how costs and the Claude-only comparison are calculated
 - [docs/operations.md](docs/operations.md): install, iMessage setup, launchd, dashboard, backup, uninstall
 - [docs/integration-matrix.md](docs/integration-matrix.md): what is reused from OpenClaw and what HomePilot builds
@@ -277,6 +288,7 @@ src/
   nudges/                deterministic nudge engine
   intent/                command parser and the model fallback contract
   models/                router, OpenRouter adapter (streaming, images, key check), mock provider, price book
+  gateway/               model gateway: OpenAI/Anthropic endpoints, translation, providers, keys, stats
   routing/               rankings, model checklist, selector, orchestrator, job tests, escalation, API keys
   telemetry/             usage recording, reports, export
   tools/                 policy engine, executor, built-in tools
@@ -284,7 +296,7 @@ src/
   integrations/          imessage (imsg), google-calendar (mock), openclaw (unused skill)
 scripts/                 demo, API samples for the contract test, read-only host audit, launchd template
 rankings/                Artificial Analysis rankings and the routable model catalog (refreshable)
-tests/                   234 tests, all offline
+tests/                   262 tests, all offline
 web/                     Next.js dashboard (its own package; see web/README.md)
 ```
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildDemoSnapshot, createDemoSource } from "@/lib/homepilot/demo";
-import { AgentRunDetailSchema, AgentRunsSchema, ApiKeysSchema, RoutingViewSchema } from "@/lib/homepilot/schemas";
+import { AgentRunDetailSchema, AgentRunsSchema, ApiKeysSchema, GatewayKeyCreatedSchema, GatewayViewSchema, RoutingViewSchema } from "@/lib/homepilot/schemas";
 import {
   ActivitySchema,
   AgendaSchema,
@@ -89,6 +89,20 @@ describe("demo routing, agent and keys", () => {
     ApiKeysSchema.parse(await src.keys());
     await src.setKeyLimit("openrouter:default", 7);
     expect((await src.keys())[0]!.monthlyLimitUsd).toBe(7);
+  });
+
+  it("demo gateway matches the live shape and makes keys in memory", async () => {
+    const src = createDemoSource(() => new Date("2026-12-10T18:00:00Z"));
+    const view = GatewayViewSchema.parse(await src.gateway());
+    expect(view.summary.requests).toBeGreaterThan(0);
+    expect(view.recent.length).toBeGreaterThan(0);
+    const created = GatewayKeyCreatedSchema.parse(await src.createGatewayKey("my-script", 5));
+    expect(created.key).toMatch(/^hpk-/);
+    await expect(src.createGatewayKey("my-script", null)).rejects.toThrow(/already exists/);
+    await src.updateGatewayKey("my-script", { disabled: true });
+    const k = (await src.gateway()).keys.find((x) => x.name === "my-script")!;
+    expect(k.disabledAt).not.toBeNull();
+    expect(k.monthlyLimitUsd).toBe(5);
   });
 
   it("demo run costs add up", async () => {

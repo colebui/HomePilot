@@ -32,6 +32,8 @@ async function main(): Promise<void> {
     provider,
     // Never look at real keys: the samples are committed.
     keyLookup: { env: {}, keychain: () => undefined },
+    // The model gateway answers from its simulated upstream: no network, nothing billed.
+    gateway: { mock: true },
   });
   installDemoAgent(provider, () => app.catalog());
   const say = (text: string) => app.handleMessage({ sender: 'local-cli', channel: 'samples', text });
@@ -60,6 +62,27 @@ async function main(): Promise<void> {
   await app.runAgent('write a python script to rename photos by date', 'samples');
   app.keys.setLimit('openrouter:default', 25);
 
+  // A few model gateway requests: one OpenAI-style "auto", one Anthropic-style like Claude Code sends.
+  const gwKey = app.gatewayKeys.create('claude-code', { monthlyLimitUsd: 20 }).key;
+  const gw = app.gateway().createServer();
+  await new Promise<void>((r) => gw.listen(0, '127.0.0.1', r));
+  const gwUrl = `http://127.0.0.1:${(gw.address() as AddressInfo).port}`;
+  const gwHeaders = { Authorization: `Bearer ${gwKey}`, 'Content-Type': 'application/json' };
+  for (const body of [
+    { model: 'auto', messages: [{ role: 'user', content: 'Summarize why the sky is blue in one line.' }] },
+    { model: 'auto', messages: [{ role: 'user', content: 'Write a python function that parses ISO dates.' }] },
+  ]) {
+    const res = await fetch(`${gwUrl}/v1/chat/completions`, { method: 'POST', headers: gwHeaders, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(`gateway chat: ${res.status} ${await res.text()}`);
+  }
+  const msg = await fetch(`${gwUrl}/v1/messages`, {
+    method: 'POST',
+    headers: { ...gwHeaders, 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({ model: 'auto', max_tokens: 256, messages: [{ role: 'user', content: 'Say hello' }] }),
+  });
+  if (!msg.ok) throw new Error(`gateway messages: ${msg.status} ${await msg.text()}`);
+  await new Promise<void>((r) => gw.close(() => r()));
+
   const probe = createApiServer(app, { token: TOKEN, port: 0 });
   await new Promise<void>((r) => probe.listen(0, '127.0.0.1', r));
   const port = (probe.address() as AddressInfo).port;
@@ -81,6 +104,7 @@ async function main(): Promise<void> {
     '/api/agent/runs',
     '/api/agent/run',
     '/api/keys',
+    '/api/gateway',
   ];
   const query: Record<string, string> = { '/api/agent/run': `?id=${run.id}` };
   const samples: Record<string, unknown> = {};

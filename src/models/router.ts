@@ -157,7 +157,8 @@ export class ModelRouter {
   }
 
   private overBudget(): boolean {
-    const spent = this.opts.telemetry.monthSpendUsd({ includeSimulated: this.opts.budget.includeSimulated });
+    // The model gateway has its own budget, so its traffic does not use up HomePilot's.
+    const spent = this.opts.telemetry.monthSpendUsd({ includeSimulated: this.opts.budget.includeSimulated, excludeWorkflow: 'gateway' });
     if (spent >= this.opts.budget.monthlyUsd) return true;
     const keyLimit = this.opts.keyLimitUsd?.();
     const label = this.opts.provider.keyLabel;

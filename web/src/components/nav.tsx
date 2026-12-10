@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/spend", label: "Spending" },
   { href: "/agent", label: "Agent" },
   { href: "/models", label: "Models" },
+  { href: "/gateway", label: "Gateway" },
   { href: "/keys", label: "Keys" },
 ] as const;
 

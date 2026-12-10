@@ -428,3 +428,118 @@ export type RoutingView = z.infer<typeof RoutingViewSchema>;
 export type AgentRun = z.infer<typeof AgentRunSchema>;
 export type AgentRunDetail = z.infer<typeof AgentRunDetailSchema>;
 export type ApiKey = z.infer<typeof ApiKeysSchema>[number];
+
+const GatewayKeySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  prefix: z.string(),
+  createdAt: isoDate,
+  disabledAt: isoDate.nullable(),
+  monthlyLimitUsd: z.number().nullable(),
+  rpmLimit: z.number().nullable(),
+  lastUsedAt: isoDate.nullable(),
+});
+
+export const GatewayViewSchema = z.object({
+  enabled: z.boolean(),
+  url: z.string(),
+  simulated: z.boolean(),
+  claudeNames: z.enum(["pass", "route"]),
+  savingsBaseline: z.string(),
+  monthlyUsd: z.number(),
+  monthSpendUsd: z.number(),
+  modelMapError: z.string().nullable(),
+  summary: z.object({
+    requests: z.number(),
+    ok: z.number(),
+    errors: z.number(),
+    rejected: z.number(),
+    cancelled: z.number(),
+    rescued: z.number(),
+    autoRouted: z.number(),
+    spendUsd: z.number(),
+    simulatedUsd: z.number(),
+    baselineUsd: z.number(),
+    savingsUsd: z.number(),
+    inputTokens: z.number(),
+    outputTokens: z.number(),
+    cachedTokens: z.number(),
+    ttftP50Ms: z.number().nullable(),
+    ttftP95Ms: z.number().nullable(),
+    latencyP50Ms: z.number().nullable(),
+  }),
+  byModel: z.array(
+    z.object({
+      model: z.string(),
+      provider: z.string(),
+      requests: z.number(),
+      errors: z.number(),
+      costUsd: z.number(),
+      ttftP50Ms: z.number().nullable(),
+      outputTps: z.number().nullable(),
+    }),
+  ),
+  byProvider: z.array(
+    z.object({
+      provider: z.string(),
+      attempts: z.number(),
+      failures: z.number(),
+      failureRate: z.number(),
+      ttftP50Ms: z.number().nullable(),
+      costUsd: z.number(),
+      lastError: z.string().nullable(),
+    }),
+  ),
+  daily: z.array(z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), requests: z.number(), costUsd: z.number(), savingsUsd: z.number() })),
+  recent: z.array(
+    z.object({
+      id: z.string(),
+      ts: isoDate,
+      clientKey: z.string().nullable(),
+      format: z.enum(["openai", "anthropic"]),
+      requestedModel: z.string(),
+      mode: z.enum(["auto", "explicit"]).nullable(),
+      routedModel: z.string().nullable(),
+      provider: z.string().nullable(),
+      skill: z.string().nullable(),
+      difficulty: z.number().nullable(),
+      reason: z.string().nullable(),
+      stream: z.boolean(),
+      passthrough: z.boolean(),
+      status: z.number(),
+      outcome: z.enum(["ok", "error", "rejected", "cancelled"]),
+      attempts: z.number(),
+      ttftMs: z.number().nullable(),
+      latencyMs: z.number().nullable(),
+      inputTokens: z.number(),
+      outputTokens: z.number(),
+      cachedTokens: z.number(),
+      costUsd: z.number(),
+      simulated: z.boolean(),
+      baselineModel: z.string().nullable(),
+      baselineCostUsd: z.number().nullable(),
+      error: z.string().nullable(),
+    }),
+  ),
+  keys: z.array(GatewayKeySchema.extend({ monthSpendUsd: z.number(), monthSimulatedUsd: z.number(), monthRequests: z.number() })),
+  providers: z.array(
+    z.object({
+      name: z.string(),
+      label: z.string(),
+      keyLabel: z.string(),
+      secretName: z.string(),
+      keyPresent: z.boolean(),
+      disabled: z.boolean(),
+      format: z.enum(["openai", "anthropic"]),
+      modelsServed: z.number(),
+      docsUrl: z.string(),
+    }),
+  ),
+  health: z.array(z.object({ provider: z.string(), model: z.string(), consecutiveFailures: z.number(), restingUntil: isoDate.nullable() })),
+});
+
+/** The only response that carries a gateway key in clear: shown once, never stored by the dashboard. */
+export const GatewayKeyCreatedSchema = z.object({ key: z.string().regex(/^hpk-[A-Za-z0-9_-]{16,}$/), record: GatewayKeySchema });
+
+export type GatewayView = z.infer<typeof GatewayViewSchema>;
+export type GatewayKeyCreated = z.infer<typeof GatewayKeyCreatedSchema>;

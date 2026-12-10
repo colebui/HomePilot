@@ -180,7 +180,7 @@ describe('API keys', () => {
   it('reports where each key is, by fingerprint only, with spend per key and an optional cap', async () => {
     h = harness();
     const status = h.app.keys.status();
-    expect(status.map((k) => k.label)).toEqual(['openrouter:default', 'artificialanalysis:default']);
+    expect(status.map((k) => k.label)).toEqual(['openrouter:default', 'anthropic:default', 'openai:default', 'google:default', 'deepseek:default', 'artificialanalysis:default']);
     expect(JSON.stringify(status)).not.toMatch(/sk-or/);
     expect(fingerprint('sk-or-v1-abc')).toHaveLength(8);
     h.app.keys.setLimit('openrouter:default', 5);

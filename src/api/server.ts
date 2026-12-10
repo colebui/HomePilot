@@ -89,7 +89,7 @@ export function createApiServer(app: App, opts: { token: string; port: number })
           if (origin && !allowedHosts.has(origin.replace(/^https?:\/\//, ''))) return json(res, 403, { error: 'forbidden origin' });
           if (!(req.headers['content-type'] ?? '').startsWith('application/json')) return json(res, 415, { error: 'expected application/json' });
           const raw = await readBody(req);
-          const body = (raw ? JSON.parse(raw) : {}) as { text?: unknown; id?: unknown; enabled?: unknown; label?: unknown; monthlyLimitUsd?: unknown };
+          const body = (raw ? JSON.parse(raw) : {}) as { text?: unknown; id?: unknown; enabled?: unknown; label?: unknown; monthlyLimitUsd?: unknown; name?: unknown; rpmLimit?: unknown; disabled?: unknown };
 
           if (url.pathname === '/api/say') {
             if (typeof body.text !== 'string' || !body.text.trim()) return json(res, 400, { error: 'text is required' });
@@ -138,6 +138,27 @@ export function createApiServer(app: App, opts: { token: string; port: number })
             }
             app.events.record({ kind: 'keys.limit_set', actor: 'dashboard', subjectType: 'api_key', subjectId: body.label, data: { monthlyLimitUsd: limit } });
             return json(res, 200, { id: body.label, monthlyLimitUsd: limit });
+          }
+          if (url.pathname === '/api/gateway/keys') {
+            // Makes a gateway key. The key is in this response only: it is stored as a hash.
+            const limit = body.monthlyLimitUsd;
+            const rpm = body.rpmLimit;
+            if (typeof body.name !== 'string') return json(res, 400, { error: 'name is required' });
+            if (!(limit === undefined || limit === null || (typeof limit === 'number' && Number.isFinite(limit) && limit >= 0))) return json(res, 400, { error: 'monthlyLimitUsd must be a number or null' });
+            if (!(rpm === undefined || rpm === null || (typeof rpm === 'number' && Number.isInteger(rpm) && rpm > 0))) return json(res, 400, { error: 'rpmLimit must be a whole number or null' });
+            const made = app.gatewayKeys.create(body.name.trim(), { monthlyLimitUsd: (limit as number | null | undefined) ?? null, rpmLimit: (rpm as number | null | undefined) ?? null });
+            app.events.record({ kind: 'gateway.key_created', actor: 'dashboard', subjectType: 'gateway_key', subjectId: made.record.name, data: { monthlyLimitUsd: made.record.monthlyLimitUsd } });
+            return json(res, 200, { key: made.key, record: made.record });
+          }
+          if (url.pathname === '/api/gateway/keys/update') {
+            if (typeof body.name !== 'string' || !app.gatewayKeys.get(body.name)) return json(res, 404, { error: 'key not found' });
+            if (typeof body.disabled === 'boolean') app.gatewayKeys.setDisabled(body.name, body.disabled);
+            const limits: { monthlyLimitUsd?: number | null; rpmLimit?: number | null } = {};
+            if (body.monthlyLimitUsd === null || typeof body.monthlyLimitUsd === 'number') limits.monthlyLimitUsd = body.monthlyLimitUsd as number | null;
+            if (body.rpmLimit === null || typeof body.rpmLimit === 'number') limits.rpmLimit = body.rpmLimit as number | null;
+            if (Object.keys(limits).length) app.gatewayKeys.setLimits(body.name, limits);
+            app.events.record({ kind: 'gateway.key_updated', actor: 'dashboard', subjectType: 'gateway_key', subjectId: body.name, data: { disabled: body.disabled ?? null, ...limits } });
+            return json(res, 200, app.gatewayKeys.get(body.name));
           }
           return json(res, 404, { error: 'not found' });
         }
@@ -197,6 +218,8 @@ export function createApiServer(app: App, opts: { token: string; port: number })
           }
           case '/api/keys':
             return json(res, 200, app.keys.status());
+          case '/api/gateway':
+            return json(res, 200, app.gatewayView());
           case '/api/workflow': {
             // Drill-down: counts, models, costs and outcomes for one workflow. No content.
             const id = url.searchParams.get('id') ?? '';

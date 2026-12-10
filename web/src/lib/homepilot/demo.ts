@@ -1,6 +1,7 @@
 import { DateTime } from "luxon";
 import { HomePilotError, type HomePilotSource } from "./source";
 import { DEMO_ENABLED, demoKeys, demoRouting, demoRuns } from "./demo-routing";
+import { demoCreatedKey, demoGateway } from "./demo-gateway";
 import { AgentRunSchema } from "./schemas";
 import type {
   ActivityItem,
@@ -540,6 +541,11 @@ export function createDemoSource(clock: () => Date = () => new Date()): HomePilo
   const enabled = new Set<string>(DEMO_ENABLED);
   const asked: { id: string; text: string; at: Date }[] = [];
   const limits = new Map<string, number | null>();
+  const gwKeys = [
+    { name: "claude-code", disabled: false, monthlyLimitUsd: 40 as number | null },
+    { name: "scripts", disabled: false, monthlyLimitUsd: 5 as number | null },
+  ];
+  const gwCreated = new Map<string, string>();
   const snap = (days?: number) => buildDemoSnapshot(clock(), { days, completed, hiddenExpenses });
   const runs = () => demoRuns(clock(), asked);
   return {
@@ -584,6 +590,20 @@ export function createDemoSource(clock: () => Date = () => new Date()): HomePilo
     keys: async () => demoKeys().map((k) => (limits.has(k.label) ? { ...k, monthlyLimitUsd: limits.get(k.label)! } : k)),
     setKeyLimit: async (label, usd) => {
       limits.set(label, usd);
+    },
+    gateway: async () => demoGateway(clock(), gwKeys, gwCreated),
+    createGatewayKey: async (name, monthlyLimitUsd) => {
+      if (gwKeys.some((k) => k.name === name)) throw new HomePilotError("http", `A key named "${name}" already exists`, 400);
+      if (gwKeys.length >= 8) throw new HomePilotError("http", "The demo keeps at most 8 keys", 400);
+      gwKeys.push({ name, disabled: false, monthlyLimitUsd });
+      gwCreated.set(name, "hpk-DEMO...");
+      return demoCreatedKey(name, monthlyLimitUsd, clock());
+    },
+    updateGatewayKey: async (name, patch) => {
+      const k = gwKeys.find((x) => x.name === name);
+      if (!k) throw new HomePilotError("http", "Key not found", 404);
+      if (patch.disabled !== undefined) k.disabled = patch.disabled;
+      if (patch.monthlyLimitUsd !== undefined) k.monthlyLimitUsd = patch.monthlyLimitUsd;
     },
   };
 }
