@@ -67,7 +67,7 @@ single-use approvals bound to the exact action, and every model call is logged w
 - **Web dashboard** in [`web/`](web/README.md): Next.js 16 (App Router, Server Components,
   Server Actions), Today, Upcoming, Activity and Spending pages, a contract test against the
   real service, and a public demo mode with generated data.
-- **262 offline service tests**, 61 dashboard tests and browser smoke tests, a 13-step dry-run
+- **263 offline service tests**, 61 dashboard tests and browser smoke tests, a 13-step dry-run
   demo, and no API key needed for any of them.
 
 Stack: TypeScript, Node.js 22.13+, the built-in `node:sqlite` (no native add-ons), zod for
@@ -296,7 +296,7 @@ src/
   integrations/          imessage (imsg), google-calendar (mock), openclaw (unused skill)
 scripts/                 demo, API samples for the contract test, read-only host audit, launchd template
 rankings/                Artificial Analysis rankings and the routable model catalog (refreshable)
-tests/                   262 tests, all offline
+tests/                   263 tests, all offline
 web/                     Next.js dashboard (its own package; see web/README.md)
 ```
 
