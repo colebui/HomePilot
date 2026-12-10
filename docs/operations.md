@@ -47,6 +47,23 @@ security add-generic-password -U -s homepilot -a HOMEPILOT_API_TOKEN -w
 
 Remove one: `security delete-generic-password -s homepilot -a OPENROUTER_API_KEY`
 
+## Model rankings and API keys
+
+Routing works out of the box with the rankings file in the repository. To refresh it from
+Artificial Analysis (free key from https://artificialanalysis.ai/data-api, put in `.env` as
+`ARTIFICIAL_ANALYSIS_API_KEY` or in the Keychain):
+
+```bash
+./bin/homepilot rankings refresh   # LLMs and text-to-image; coding agents need a Pro key
+./bin/homepilot models sync        # prices from OpenRouter, and flags unknown model ids
+./bin/homepilot models list        # the checklist with scores and measured metrics
+./bin/homepilot keys               # which keys are found, fingerprints, spend, caps
+./bin/homepilot keys limit openrouter:default 20   # stop OpenRouter calls at $20 a month
+```
+
+The refresh rewrites `rankings/artificialanalysis.json`; commit it if you want the new data in
+the repository. A running service picks up a new file on restart.
+
 ## Running the scheduler
 
 By hand: `./bin/homepilot run` (Ctrl+C stops it cleanly).

@@ -21,6 +21,9 @@ loopback API and sends it the same commands you could text.
 | **Upcoming** | The next reminders and dated tasks, grouped by day |
 | **Activity** | Everything HomePilot did, newest first, filterable by tasks, reminders, texts, money or system |
 | **Spend** | Your spending this month (budget pace, day-to-day chart, categories, top places, recent expenses) and, below it, the assistant's model spend, cap, latency and reliability by model, with a CSV export |
+| **Agent** | Ask the orchestrator for something; recent runs with success and escalation rates; each run's jobs, tries, failed checks, models, TTFT and cost (`/agent/[id]` refreshes itself while running) |
+| **Models** | The model checklist (tick to allow), a preview of who gets picked per skill and difficulty, scores from Artificial Analysis, measured TTFT, latency, test pass rate and spend, and three leaderboards |
+| **Keys** | API keys by fingerprint: found where, spend this month, editable monthly cap, provider-reported usage |
 
 ## Demo and live mode
 

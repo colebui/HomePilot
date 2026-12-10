@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { Nav } from "@/components/nav";
+import { Suspense, type ReactNode } from "react";
+import { Nav, NavFallback } from "@/components/nav";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -34,7 +34,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               </span>
               HomePilot
             </Link>
-            <Nav />
+            <Suspense fallback={<NavFallback />}>
+              <Nav />
+            </Suspense>
           </header>
           <main id="main" className="flex-1 pb-16">
             {children}

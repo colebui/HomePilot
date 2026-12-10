@@ -8,15 +8,16 @@ const LINKS = [
   { href: "/upcoming", label: "Upcoming" },
   { href: "/activity", label: "Activity" },
   { href: "/spend", label: "Spending" },
+  { href: "/agent", label: "Agent" },
+  { href: "/models", label: "Models" },
+  { href: "/keys", label: "Keys" },
 ] as const;
 
-export function Nav() {
-  const path = usePathname();
-  if (path === "/login") return null;
+function NavLinks({ path }: { path: string | null }) {
   return (
-    <nav aria-label="Main" className="-mx-1 flex gap-1 overflow-x-auto rounded-xl bg-surface-2 p-1 text-sm">
+    <nav aria-label="Main" className="-mx-1 flex max-w-full gap-1 overflow-x-auto rounded-xl bg-surface-2 p-1 text-sm">
       {LINKS.map((l) => {
-        const active = l.href === "/" ? path === "/" : path.startsWith(l.href);
+        const active = path !== null && (l.href === "/" ? path === "/" : path.startsWith(l.href));
         return (
           <Link
             key={l.href}
@@ -32,4 +33,15 @@ export function Nav() {
       })}
     </nav>
   );
+}
+
+/** Shown while the path is not known yet (pages with a dynamic id are not prerendered). */
+export function NavFallback() {
+  return <NavLinks path={null} />;
+}
+
+export function Nav() {
+  const path = usePathname();
+  if (path === "/login") return null;
+  return <NavLinks path={path} />;
 }

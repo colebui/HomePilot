@@ -93,6 +93,20 @@ export class PriceBook {
     }
   }
 
+  /** Add a price only if none is on file (never overwrites a synced or newer price). */
+  seedIfMissing(p: ModelPrice): void {
+    this.db.run(
+      `INSERT OR IGNORE INTO model_prices (model, input_per_mtok, output_per_mtok, cache_read_per_mtok, source, source_ts)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      p.model,
+      p.inputPerMTok,
+      p.outputPerMTok,
+      p.cacheReadPerMTok,
+      p.source,
+      p.sourceTs,
+    );
+  }
+
   upsert(p: ModelPrice): void {
     this.db.run(
       `INSERT INTO model_prices (model, input_per_mtok, output_per_mtok, cache_read_per_mtok, source, source_ts)

@@ -5,7 +5,9 @@ import { createApiServer, listen } from './api/server.js';
 import { App } from './app.js';
 import { ConfigError, loadConfig, loadDotEnv } from './config.js';
 import { runDemo } from './demo.js';
-import { fetchOpenRouterPrices } from './models/openrouter.js';
+import { fetchOpenRouterKeyInfo, fetchOpenRouterPrices } from './models/openrouter.js';
+import { refreshRankings, saveRankings } from './routing/rankings.js';
+import { isSkill, SKILLS } from './routing/types.js';
 import { resolveSecret } from './secrets.js';
 import { ImessageChannel } from './integrations/imessage/channel.js';
 import { maskHandle } from './integrations/imessage/handles.js';
@@ -49,7 +51,21 @@ Reporting
   health [--json]
   usage [--json]
   usage export --format csv|json [--out FILE]
-  models sync                  Refresh model prices from OpenRouter's public catalog
+  models sync                  Refresh model prices from OpenRouter's public catalog (and flag
+                               model ids in the rankings file that OpenRouter does not list)
+
+Auto routing and agents
+  agent "<request>"            Plan jobs, run them on the cheapest good-enough enabled models,
+                               test every answer and escalate on failure. Prints the trace.
+  models list                  The model checklist: enabled, scores per skill, price, metrics
+  models enable|disable <id>   Allow or forbid a model for the router
+  models pick <skill> <1-5>    Which model the router would choose, and why
+  rankings show                Where the rankings came from and how fresh they are
+  rankings refresh             Pull new rankings from Artificial Analysis
+                               (needs ARTIFICIAL_ANALYSIS_API_KEY; attribution required)
+  keys                         API keys: found where, fingerprint, spend this month, cap
+  keys check                   Ask OpenRouter for the key's usage and limit
+  keys limit <label> <usd|off> Monthly cap for one key (calls stop once it is reached)
   prefs | prefs set <key> <json> | prefs delete <key>
 
 iMessage (macOS only)
@@ -331,13 +347,103 @@ async function main(): Promise<void> {
       }
 
       case 'models': {
-        if (args[0] !== 'sync') fail('Usage: homepilot models sync');
-        const wanted = [...config.models.fast, ...config.models.balanced, ...config.models.premium];
-        const prices = await fetchOpenRouterPrices({ baseUrl: config.models.openrouterBaseUrl, nowIso: app.clock.now().toISOString(), only: wanted });
-        for (const p of prices) app.prices.upsert(p);
-        console.log(`Updated ${prices.length} of ${wanted.length} configured model price(s).`);
-        const missing = wanted.filter((m) => !prices.some((p) => p.model === m));
-        if (missing.length) console.log(`Not found in the catalog (check the IDs in .env): ${missing.join(', ')}`);
+        const sub = args.shift() ?? 'list';
+        if (sub === 'sync') {
+          const wanted = [...new Set([...config.models.fast, ...config.models.balanced, ...config.models.premium, ...app.catalog().map((m) => m.id)])];
+          const prices = await fetchOpenRouterPrices({ baseUrl: config.models.openrouterBaseUrl, nowIso: app.clock.now().toISOString(), only: wanted });
+          for (const p of prices) app.prices.upsert(p);
+          app.invalidateCatalog();
+          console.log(`Updated ${prices.length} of ${wanted.length} model price(s).`);
+          const missing = wanted.filter((m) => !prices.some((p) => p.model === m));
+          if (missing.length) console.log(`Not found in OpenRouter's catalog (fix the id in .env or rankings/artificialanalysis.json): ${missing.join(', ')}`);
+        } else if (sub === 'list') {
+          const view = app.routingView();
+          console.log(`Routing mode: ${view.mode}. Rankings: ${view.rankings.name}, ${view.rankings.method} of ${view.rankings.fetchedAt.slice(0, 10)}.`);
+          console.log('on  model                                   kind   gen  reas code img  $/M blended  calls  p50 TTFT  pass rate');
+          for (const m of [...view.models].sort((a, b) => Number(b.enabled) - Number(a.enabled) || (b.scores.reasoning ?? b.scores.image ?? 0) - (a.scores.reasoning ?? a.scores.image ?? 0))) {
+            const sc = (v: number | null): string => (v === null ? '  - ' : String(v).padStart(4));
+            const mm = m.measured;
+            console.log(
+              `${m.enabled ? '[x]' : '[ ]'} ${m.id.padEnd(39)} ${m.kind.padEnd(6)} ${sc(m.scores.general)} ${sc(m.scores.reasoning)} ${sc(m.scores.coding)} ${sc(m.scores.image)}  ${(m.kind === 'image' && m.price.perImageUsd !== null ? `$${m.price.perImageUsd.toFixed(3)}/img` : `$${m.blendedPerMTok.toFixed(3)}`).padStart(11)}  ${String(mm?.calls ?? 0).padStart(5)}  ${mm?.p50TtftMs != null ? `${mm.p50TtftMs}ms`.padStart(8) : '       -'}  ${mm?.testPassRate != null ? `${Math.round(mm.testPassRate * 100)}%` : '-'}${m.idVerified ? '' : '  (id not verified)'}`,
+            );
+          }
+          console.log(`\n${view.rankings.attribution}`);
+        } else if (sub === 'enable' || sub === 'disable') {
+          const id = args[0];
+          if (!id) fail(`Usage: homepilot models ${sub} <model id>`);
+          if (!app.catalog().some((m) => m.id === id)) fail(`"${id}" is not in the catalog. Add it to rankings/artificialanalysis.json or a tier list in .env first.`);
+          app.setModelEnabled(id, sub === 'enable', 'cli');
+          console.log(`${sub === 'enable' ? 'Enabled' : 'Disabled'} ${id}.`);
+        } else if (sub === 'pick') {
+          const [skill, d] = args;
+          const difficulty = Number(d);
+          if (!skill || !isSkill(skill) || !Number.isInteger(difficulty) || difficulty < 1 || difficulty > 5) fail(`Usage: homepilot models pick <${SKILLS.join('|')}> <1-5>`);
+          const sel = app.selector.select({ skill, difficulty: difficulty as 1 | 2 | 3 | 4 | 5 });
+          if (!sel) fail(`No enabled model can do "${skill}". Enable one with: homepilot models enable <id>`);
+          console.log(`Pick: ${sel.primary}\nEscalation ladder: ${sel.ladder.join(' -> ')}\nWhy: ${sel.reason}`);
+        } else fail('Usage: homepilot models list|sync|enable <id>|disable <id>|pick <skill> <1-5>');
+        break;
+      }
+
+      case 'rankings': {
+        const sub = args.shift() ?? 'show';
+        if (sub === 'show') {
+          const r = app.rankings;
+          console.log(`${r.source.name} (${r.source.url})\nAs of ${r.source.fetchedAt} via ${r.source.method}. File: ${config.routing.rankingsPath}`);
+          console.log(`${r.llm.length} LLM rows, ${r.codingAgents.length} coding-agent rows, ${r.textToImage.length} text-to-image rows, ${r.catalog.length} routable models.`);
+          for (const n of r.source.notes) console.log(`- ${n}`);
+          if (app.rankingsError) console.log(`PROBLEM: ${app.rankingsError}`);
+        } else if (sub === 'refresh') {
+          const apiKey = config.routing.artificialAnalysisApiKey ?? resolveSecret('ARTIFICIAL_ANALYSIS_API_KEY');
+          if (!apiKey) fail('Set ARTIFICIAL_ANALYSIS_API_KEY in .env or the Keychain (free key: https://artificialanalysis.ai/data-api).');
+          const report = await refreshRankings({ apiKey, previous: app.rankings, nowIso: app.clock.now().toISOString() });
+          saveRankings(config.routing.rankingsPath, report.rankings);
+          app.reloadRankings();
+          console.log(`Saved ${config.routing.rankingsPath}: ${report.llm} LLMs, ${report.textToImage} image models, coding agents: ${report.codingAgents}.`);
+        } else fail('Usage: homepilot rankings show|refresh');
+        break;
+      }
+
+      case 'agent': {
+        const text = args.join(' ').trim();
+        if (!text) fail('Usage: homepilot agent "<what you want done>"');
+        const r = await app.runAgent(text, 'local-cli');
+        const d = app.orchestrator.detail(r.id)!;
+        console.log(`Run ${r.id}: ${r.status}. ${r.summary ?? ''}`);
+        console.log(`Planner: ${r.orchestratorModel ?? 'fallback plan'}  jobs: ${r.jobs}  attempts: ${r.attempts}  escalations: ${r.escalations}  cost: $${r.costUsd.toFixed(4)}${r.simulated ? ' (simulated)' : ''}`);
+        for (const j of d.jobs) {
+          console.log(`  [${j.status}] ${j.jobId} (${j.skill}, difficulty ${j.difficulty}) on ${j.model ?? '-'}: tests ${j.testsPassed}/${j.testsTotal}${j.escalations ? `, escalated ${j.escalations}x` : ''}`);
+          for (const a of d.attempts.filter((x) => x.jobId === j.jobId)) {
+            console.log(`      try ${a.attempt}: ${a.model} ${a.outcome}${a.ttftMs !== null ? `, TTFT ${a.ttftMs}ms` : ''}${a.failedTests.length ? ` (failed: ${a.failedTests.join('; ')})` : ''}`);
+          }
+        }
+        console.log(`\n${r.result ?? '(no answer)'}`);
+        if (r.images) console.log(`\n${r.images} image(s) were made (shown on the dashboard while the service runs).`);
+        if (r.status !== 'succeeded') process.exitCode = 1;
+        break;
+      }
+
+      case 'keys': {
+        const sub = args.shift();
+        if (sub === 'check') {
+          const key = app.keys.secret('openrouter:default');
+          if (!key) fail('No OpenRouter key found (OPENROUTER_API_KEY in .env or the Keychain).');
+          const info = await fetchOpenRouterKeyInfo({ apiKey: key, baseUrl: config.models.openrouterBaseUrl });
+          app.keys.recordCheck('openrouter:default', info);
+          console.log(`OpenRouter key: used $${info.usageUsd?.toFixed(2) ?? '?'}${info.limitUsd != null ? ` of a $${info.limitUsd.toFixed(2)} limit` : ', no limit set at OpenRouter'}${info.isFreeTier ? ' (free tier)' : ''}.`);
+        } else if (sub === 'limit') {
+          const [label, v] = args;
+          if (!label || !v) fail('Usage: homepilot keys limit <label> <usd|off>');
+          app.keys.setLimit(label, v === 'off' ? null : Number(v));
+          console.log(v === 'off' ? `Removed the cap on ${label}.` : `${label} is capped at $${Number(v).toFixed(2)} a month.`);
+        } else {
+          for (const k of app.keys.status()) {
+            console.log(`${k.label}  ${k.present ? `found in ${k.source}, fingerprint ${k.fingerprint}` : 'MISSING'}`);
+            console.log(`    ${k.purpose}`);
+            console.log(`    this month: $${k.monthSpendUsd.toFixed(4)} over ${k.monthCalls} call(s)${k.monthSimulatedUsd ? ` (+$${k.monthSimulatedUsd.toFixed(4)} simulated)` : ''}${k.monthlyLimitUsd != null ? `, cap $${k.monthlyLimitUsd.toFixed(2)}` : ''}`);
+            if (!k.present) console.log(`    get one: ${k.getUrl} (needed for ${k.requiredWhen})`);
+          }
+        }
         break;
       }
 

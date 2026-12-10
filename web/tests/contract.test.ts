@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  AgentRunDetailSchema,
+  AgentRunsSchema,
+  ApiKeysSchema,
+  RoutingViewSchema,
   ActivitySchema,
   AgendaSchema,
   ApprovalsSchema,
@@ -32,6 +36,10 @@ const ROUTES = {
   "/api/reminders": RemindersSchema,
   "/api/spending": SpendingSchema,
   "POST /api/say": SayResultSchema,
+  "/api/routing/models": RoutingViewSchema,
+  "/api/agent/runs": AgentRunsSchema,
+  "/api/agent/run": AgentRunDetailSchema,
+  "/api/keys": ApiKeysSchema,
 } as const;
 
 describe("service contract", () => {
@@ -49,5 +57,7 @@ describe("service contract", () => {
     expect((samples["/api/agenda"] as unknown[]).length).toBeGreaterThan(0);
     expect((samples["/api/activity"] as unknown[]).length).toBeGreaterThan(0);
     expect((samples["/api/spending"] as { recent: unknown[] }).recent.length).toBeGreaterThan(0);
+    expect((samples["/api/routing/models"] as { models: unknown[] }).models.length).toBeGreaterThan(5);
+    expect((samples["/api/agent/run"] as { jobs: unknown[] }).jobs.length).toBeGreaterThan(1);
   });
 });

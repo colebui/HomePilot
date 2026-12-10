@@ -9,6 +9,13 @@ Every model attempt writes one row to `llm_calls`: time, feature, model, task cl
 latency, input, output and cached token counts, cost, and how that cost was arrived at.
 **Prompt and response text is not stored.**
 
+Calls made for agent jobs also record the job's skill and difficulty, **time to first token**
+(the answer is streamed), **output tokens per second** (output tokens over the time after the
+first token), the API key label that paid, OpenRouter's generation id, the upstream provider and
+the finish reason. Agent runs keep their final answer (it is the owner's own result); the prompts
+and each job's output are not stored. Spend per API key is the sum of these rows by key label,
+and an optional monthly cap per key blocks further calls once reached.
+
 Every unit of work (a message handled, a reminder fired, a nudge evaluated) writes one row to
 `workflow_runs`, marked **deterministic** when no model was involved. That is how the report can
 say what share of the work cost nothing.

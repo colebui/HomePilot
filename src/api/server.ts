@@ -4,6 +4,7 @@ import type { App } from '../app.js';
 import { exportLlmCalls } from '../telemetry/report.js';
 import { DASHBOARD_HTML } from './dashboard.js';
 import { buildActivity, buildInsights, upcomingReminders } from './insights.js';
+import { isSkill, type Difficulty } from '../routing/types.js';
 
 const COOKIE = 'homepilot_session';
 const MAX_BODY = 16 * 1024;
@@ -88,7 +89,7 @@ export function createApiServer(app: App, opts: { token: string; port: number })
           if (origin && !allowedHosts.has(origin.replace(/^https?:\/\//, ''))) return json(res, 403, { error: 'forbidden origin' });
           if (!(req.headers['content-type'] ?? '').startsWith('application/json')) return json(res, 415, { error: 'expected application/json' });
           const raw = await readBody(req);
-          const body = (raw ? JSON.parse(raw) : {}) as { text?: unknown; id?: unknown };
+          const body = (raw ? JSON.parse(raw) : {}) as { text?: unknown; id?: unknown; enabled?: unknown; label?: unknown; monthlyLimitUsd?: unknown };
 
           if (url.pathname === '/api/say') {
             if (typeof body.text !== 'string' || !body.text.trim()) return json(res, 400, { error: 'text is required' });
@@ -111,6 +112,33 @@ export function createApiServer(app: App, opts: { token: string; port: number })
             return json(res, 200, { id: gone.id, deleted: true });
           }
           if (url.pathname === '/api/tick') return json(res, 200, await app.tick());
+          if (url.pathname === '/api/routing/models') {
+            if (typeof body.id !== 'string' || typeof body.enabled !== 'boolean') return json(res, 400, { error: 'id and enabled are required' });
+            if (!app.catalog().some((m) => m.id === body.id)) return json(res, 404, { error: 'unknown model' });
+            app.setModelEnabled(body.id, body.enabled, 'dashboard');
+            return json(res, 200, { id: body.id, enabled: body.enabled });
+          }
+          if (url.pathname === '/api/agent/run') {
+            if (!app.config.agent.enabled) return json(res, 403, { error: 'the agent is turned off (HOMEPILOT_AGENT_ENABLED)' });
+            if (typeof body.text !== 'string' || !body.text.trim()) return json(res, 400, { error: 'text is required' });
+            if (body.text.length > 4000) return json(res, 400, { error: 'text is too long (4000 characters at most)' });
+            // Runs can take minutes with real models: start it and let the page poll the run.
+            const id = app.startAgent(body.text.trim(), 'dashboard');
+            return json(res, 200, { id, status: 'running' });
+          }
+          if (url.pathname === '/api/keys/limit') {
+            const limit = body.monthlyLimitUsd;
+            if (typeof body.label !== 'string' || !(limit === null || (typeof limit === 'number' && Number.isFinite(limit) && limit >= 0))) {
+              return json(res, 400, { error: 'label and monthlyLimitUsd (number or null) are required' });
+            }
+            try {
+              app.keys.setLimit(body.label, limit);
+            } catch {
+              return json(res, 404, { error: 'unknown key' });
+            }
+            app.events.record({ kind: 'keys.limit_set', actor: 'dashboard', subjectType: 'api_key', subjectId: body.label, data: { monthlyLimitUsd: limit } });
+            return json(res, 200, { id: body.label, monthlyLimitUsd: limit });
+          }
           return json(res, 404, { error: 'not found' });
         }
 
@@ -147,6 +175,28 @@ export function createApiServer(app: App, opts: { token: string; port: number })
             });
           case '/api/events':
             return json(res, 200, app.events.list({ limit: 100 }));
+          case '/api/routing/models':
+            return json(res, 200, app.routingView());
+          case '/api/routing/select': {
+            const skill = url.searchParams.get('skill') ?? 'general';
+            const difficulty = Number(url.searchParams.get('difficulty') ?? 3);
+            if (!isSkill(skill) || !Number.isInteger(difficulty) || difficulty < 1 || difficulty > 5) return json(res, 400, { error: 'skill and difficulty 1-5 are required' });
+            return json(res, 200, app.selector.select({ skill, difficulty: difficulty as Difficulty }) ?? null);
+          }
+          case '/api/agent/runs':
+            return json(res, 200, app.orchestrator.list(Math.min(100, Number(url.searchParams.get('limit') ?? 30) || 30)));
+          case '/api/agent/run': {
+            const d = app.orchestrator.detail(url.searchParams.get('id') ?? '');
+            if (!d) return json(res, 404, { error: 'run not found' });
+            const calls = app.db.all(
+              `SELECT ts, feature, model, skill, difficulty, input_tokens, output_tokens, cost_usd, cost_kind, latency_ms, ttft_ms, output_tps, outcome, error_category
+               FROM llm_calls WHERE correlation_id = ? ORDER BY ts`,
+              d.run.correlationId,
+            );
+            return json(res, 200, { ...d, calls, images: app.imagesFor(d.run.id) });
+          }
+          case '/api/keys':
+            return json(res, 200, app.keys.status());
           case '/api/workflow': {
             // Drill-down: counts, models, costs and outcomes for one workflow. No content.
             const id = url.searchParams.get('id') ?? '';
@@ -154,7 +204,7 @@ export function createApiServer(app: App, opts: { token: string; port: number })
               workflow: app.db.get('SELECT * FROM workflow_runs WHERE correlation_id = ?', id) ?? null,
               calls: app.db.all(
                 `SELECT ts, model, via, task_class, input_tokens, output_tokens, cached_tokens, cost_usd, cost_kind,
-                        latency_ms, attempt, is_fallback, outcome, error_category, baseline_cost_usd
+                        latency_ms, ttft_ms, output_tps, skill, difficulty, attempt, is_fallback, outcome, error_category, baseline_cost_usd
                  FROM llm_calls WHERE correlation_id = ? ORDER BY ts`,
                 id,
               ),

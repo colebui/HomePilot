@@ -248,3 +248,183 @@ export const SpendingSchema = z.object({
 export type Category = z.infer<typeof CategorySchema>;
 export type Expense = z.infer<typeof ExpenseSchema>;
 export type Spending = z.infer<typeof SpendingSchema>;
+
+// ---------------------------------------------------------------------------------------------
+// Auto routing, agents and API keys
+// ---------------------------------------------------------------------------------------------
+
+export const SKILLS = ["general", "reasoning", "coding", "extraction", "image"] as const;
+export const SkillSchema = z.enum(SKILLS);
+const n = z.number().nullable();
+const skillRecord = <T extends z.ZodType>(v: T) => z.object({ general: v, reasoning: v, coding: v, extraction: v, image: v });
+
+export const RoutingModelSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  kind: z.enum(["text", "image"]),
+  idVerified: z.boolean(),
+  note: z.string().optional(),
+  enabled: z.boolean(),
+  scores: skillRecord(n),
+  scoreSource: skillRecord(z.enum(["aa", "aa_coding_agent", "estimated", "tier_default", "none"])),
+  penalties: skillRecord(z.number()),
+  bench: z.object({
+    aaName: z.string().nullable(),
+    intelligenceIndex: n,
+    codingAgentIndex: n,
+    codingAgent: z.string().nullable(),
+    imageElo: n,
+    imageRank: n,
+    ttftS: n,
+    firstAnswerTokenS: n,
+    outputTps: n,
+    costPerTaskUsd: n,
+    timePerTaskMin: n,
+    contextWindow: n,
+  }),
+  price: z.object({ inputPerMTok: z.number(), outputPerMTok: z.number(), perImageUsd: n }),
+  blendedPerMTok: z.number(),
+  measured: z
+    .object({
+      calls: z.number(),
+      okRate: n,
+      p50LatencyMs: n,
+      p95LatencyMs: n,
+      p50TtftMs: n,
+      avgOutputTps: n,
+      costUsd: z.number(),
+      simulatedCostUsd: z.number(),
+      testPassRate: n,
+      jobAttempts: z.number(),
+    })
+    .nullable(),
+});
+
+const optNum = z.number().nullable().optional();
+export const RoutingViewSchema = z.object({
+  mode: z.enum(["tiers", "auto"]),
+  rankings: z.object({
+    name: z.string(),
+    url: z.string(),
+    attribution: z.string(),
+    fetchedAt: z.string(),
+    method: z.enum(["seed", "api"]),
+    notes: z.array(z.string()),
+    error: z.string().nullable(),
+  }),
+  escalation: z.object({ failureRate: z.number(), minSamples: z.number(), window: z.number() }),
+  skills: z.array(z.object({ id: SkillSchema, label: z.string() })),
+  requiredScores: z.record(z.string(), z.number()),
+  models: z.array(RoutingModelSchema),
+  leaderboards: z.object({
+    llm: z.array(z.object({ name: z.string(), creator: z.string().optional(), intelligenceIndex: optNum, costPerTaskUsd: optNum, ttftS: optNum, firstAnswerTokenS: optNum, outputTps: optNum })),
+    codingAgents: z.array(z.object({ agent: z.string(), model: z.string(), effort: z.string().nullable().optional(), index: optNum, costPerTaskUsd: optNum, timePerTaskMin: optNum })),
+    textToImage: z.array(z.object({ rank: optNum, name: z.string(), elo: z.number(), ci95: optNum, pricePer1kImagesUsd: optNum })),
+  }),
+});
+
+export const RunStatusSchema = z.enum(["running", "succeeded", "partial", "failed", "budget"]);
+export const AgentRunSchema = z.object({
+  id: z.string(),
+  correlationId: z.string(),
+  channel: z.string(),
+  startedAt: isoDate,
+  finishedAt: isoDate.nullable(),
+  status: RunStatusSchema,
+  summary: z.string().nullable(),
+  orchestratorModel: z.string().nullable(),
+  plannedBy: z.enum(["model", "fallback"]),
+  jobs: z.number(),
+  attempts: z.number(),
+  escalations: z.number(),
+  costUsd: z.number(),
+  simulated: z.boolean(),
+  images: z.number(),
+  error: z.string().nullable(),
+});
+export const AgentRunsSchema = z.array(AgentRunSchema);
+
+export const AgentRunDetailSchema = z.object({
+  run: AgentRunSchema.extend({ result: z.string().nullable() }),
+  jobs: z.array(
+    z.object({
+      jobId: z.string(),
+      seq: z.number(),
+      title: z.string(),
+      skill: SkillSchema,
+      difficulty: z.number(),
+      dependsOn: z.array(z.string()),
+      tests: z.array(z.string()),
+      status: z.enum(["pending", "running", "passed", "failed", "skipped", "budget"]),
+      model: z.string().nullable(),
+      attempts: z.number(),
+      escalations: z.number(),
+      testsTotal: z.number(),
+      testsPassed: z.number(),
+    }),
+  ),
+  attempts: z.array(
+    z.object({
+      jobId: z.string(),
+      attempt: z.number(),
+      ts: isoDate,
+      model: z.string(),
+      outcome: z.enum(["passed", "tests_failed", "model_failed"]),
+      testsTotal: z.number(),
+      testsPassed: z.number(),
+      failedTests: z.array(z.string()),
+      ttftMs: n,
+      latencyMs: z.number(),
+    }),
+  ),
+  calls: z.array(
+    z.object({
+      ts: isoDate,
+      feature: z.string(),
+      model: z.string(),
+      skill: z.string().nullable(),
+      difficulty: n,
+      input_tokens: z.number(),
+      output_tokens: z.number(),
+      cost_usd: z.number(),
+      cost_kind: z.string(),
+      latency_ms: z.number(),
+      ttft_ms: n,
+      output_tps: n,
+      outcome: z.string(),
+    }),
+  ),
+  /** data: URLs; only image formats are accepted so nothing else can be rendered. */
+  images: z.array(z.string().regex(/^data:image\/(png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$/)),
+});
+
+export const ApiKeysSchema = z.array(
+  z.object({
+    label: z.string(),
+    secretName: z.string(),
+    provider: z.string(),
+    purpose: z.string(),
+    getUrl: z.string(),
+    requiredWhen: z.string(),
+    present: z.boolean(),
+    source: z.enum(["env", "keychain", "missing"]),
+    fingerprint: z.string().nullable(),
+    monthSpendUsd: z.number(),
+    monthSimulatedUsd: z.number(),
+    monthCalls: z.number(),
+    monthlyLimitUsd: n,
+    lastCheckedAt: isoDate.nullable(),
+    lastCheck: z
+      .object({ usageUsd: n, limitUsd: n, limitRemainingUsd: n, isFreeTier: z.boolean().nullable() })
+      .nullable(),
+  }),
+);
+
+export const AgentStartSchema = z.object({ id: z.string(), status: z.literal("running") });
+
+export type Skill = z.infer<typeof SkillSchema>;
+export type RoutingModel = z.infer<typeof RoutingModelSchema>;
+export type RoutingView = z.infer<typeof RoutingViewSchema>;
+export type AgentRun = z.infer<typeof AgentRunSchema>;
+export type AgentRunDetail = z.infer<typeof AgentRunDetailSchema>;
+export type ApiKey = z.infer<typeof ApiKeysSchema>[number];
