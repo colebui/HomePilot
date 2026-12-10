@@ -14,6 +14,10 @@ for (const [path, heading] of [
   ["/upcoming", "Upcoming"],
   ["/activity", "Activity"],
   ["/spend", "Spending"],
+  ["/agent", "Agent"],
+  ["/agent/run_demo_trip", "Agent run"],
+  ["/models", "Models"],
+  ["/keys", "API keys"],
 ] as const) {
   test(`${path} renders without errors or sideways scrolling`, async ({ page }) => {
     const errors = trackErrors(page);
@@ -54,4 +58,24 @@ test("the spending chart explains a bar on hover", async ({ page, isMobile }) =>
   const bar = page.getByRole("button", { name: /: \$\d/ }).last();
   await bar.hover();
   await expect(page.getByRole("status").first()).toBeVisible();
+});
+
+test("ticking a model puts it on the checklist", async ({ page }, info) => {
+  // The demo server is shared by both browser projects, so each uses its own model.
+  const name = `Allow ${info.project.name === "phone" ? "MiniMax M4" : "Gemini 4 Neon"}`;
+  await page.goto("/models");
+  const box = page.getByRole("checkbox", { name });
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await expect(box).toBeChecked();
+  await page.reload();
+  await expect(page.getByRole("checkbox", { name })).toBeChecked();
+});
+
+test("asking the agent opens the run with its answer", async ({ page }) => {
+  await page.goto("/agent");
+  await page.getByLabel("What should the agent do?").fill("what should I cook tonight?");
+  await page.getByRole("button", { name: "Run" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Agent run" })).toBeVisible();
+  await expect(page.getByText(/Demo answer for "what should I cook tonight\?"/)).toBeVisible();
 });

@@ -1,5 +1,14 @@
 import { z } from "zod";
 import {
+  AgentRunDetailSchema,
+  AgentRunsSchema,
+  AgentStartSchema,
+  ApiKeysSchema,
+  RoutingViewSchema,
+  type AgentRun,
+  type AgentRunDetail,
+  type ApiKey,
+  type RoutingView,
   ActivitySchema,
   AgendaSchema,
   ApprovalsSchema,
@@ -39,6 +48,13 @@ export interface HomePilotSource {
   say(text: string): Promise<SayResult>;
   completeTask(id: string): Promise<void>;
   deleteExpense(id: string): Promise<void>;
+  routing(): Promise<RoutingView>;
+  setModelEnabled(id: string, enabled: boolean): Promise<void>;
+  agentRuns(): Promise<AgentRun[]>;
+  agentRun(id: string): Promise<AgentRunDetail>;
+  startAgentRun(text: string): Promise<{ id: string }>;
+  keys(): Promise<ApiKey[]>;
+  setKeyLimit(label: string, monthlyLimitUsd: number | null): Promise<void>;
 }
 
 export type HomePilotErrorKind = "unreachable" | "unauthorized" | "http" | "bad_response";
@@ -119,6 +135,17 @@ export function createHttpSource(opts: HttpSourceOptions): HomePilotSource {
     spending: () => request(SpendingSchema, "/api/spending"),
     deleteExpense: async (id) => {
       await request(AckSchema, "/api/expenses/delete", { id });
+    },
+    routing: () => request(RoutingViewSchema, "/api/routing/models"),
+    setModelEnabled: async (id, enabled) => {
+      await request(AckSchema, "/api/routing/models", { id, enabled });
+    },
+    agentRuns: () => request(AgentRunsSchema, "/api/agent/runs"),
+    agentRun: (id) => request(AgentRunDetailSchema, `/api/agent/run?id=${encodeURIComponent(id)}`),
+    startAgentRun: (text) => request(AgentStartSchema, "/api/agent/run", { text }),
+    keys: () => request(ApiKeysSchema, "/api/keys"),
+    setKeyLimit: async (label, monthlyLimitUsd) => {
+      await request(z.object({ id: z.string() }), "/api/keys/limit", { label, monthlyLimitUsd });
     },
   };
 }

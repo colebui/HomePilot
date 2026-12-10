@@ -1,7 +1,17 @@
 import { ProviderError, type ModelProvider, type ModelRequest, type ModelResponse } from './types.js';
 
 export type MockReply =
-  | { text: string; inputTokens?: number; outputTokens?: number; cachedTokens?: number; reportedCostUsd?: number }
+  | {
+      text: string;
+      inputTokens?: number;
+      outputTokens?: number;
+      cachedTokens?: number;
+      reportedCostUsd?: number;
+      images?: string[];
+      /** Simulated timing reported back as if measured (nothing actually waits). */
+      ttftMs?: number;
+      totalMs?: number;
+    }
   | { error: ProviderError }
   | { hangMs: number };
 
@@ -37,6 +47,13 @@ export class MockProvider implements ModelProvider {
     return this;
   }
 
+  /** Wrap the current default handler, e.g. to answer some prompts and pass the rest on. */
+  wrapDefault(handler: (req: ModelRequest, next: (req: ModelRequest) => MockReply) => MockReply): this {
+    const next = this.fallback;
+    this.fallback = (req) => handler(req, next);
+    return this;
+  }
+
   async complete(req: ModelRequest): Promise<ModelResponse> {
     this.calls.push(req);
     const reply = this.queue.shift() ?? this.byModel.get(req.model)?.(req) ?? this.fallback(req);
@@ -63,6 +80,10 @@ export class MockProvider implements ModelProvider {
         cachedTokens: reply.cachedTokens ?? 0,
       },
       ...(reply.reportedCostUsd !== undefined ? { reportedCostUsd: reply.reportedCostUsd } : {}),
+      ...(reply.images?.length ? { images: reply.images } : {}),
+      ...(reply.ttftMs !== undefined || reply.totalMs !== undefined
+        ? { timing: { ...(reply.ttftMs !== undefined ? { ttftMs: reply.ttftMs } : {}), ...(reply.totalMs !== undefined ? { totalMs: reply.totalMs } : {}) } }
+        : {}),
     };
   }
 }

@@ -34,6 +34,31 @@ import { formatLocal, inZone, isQuietHours, nextNonQuiet, startOfLocalDay, type 
 import { registerBuiltinTools } from './tools/builtin.js';
 import { ToolExecutor, type ExecResult } from './tools/executor.js';
 import { PolicyEngine, ToolRegistry } from './tools/policy.js';
+import { ModelAllowlist } from './routing/allowlist.js';
+import { buildCatalog, type CatalogModel } from './routing/catalog.js';
+import { installDemoAgent } from './routing/demo-provider.js';
+import { KeyRing } from './routing/keys.js';
+import { Orchestrator, type AgentRunResult } from './routing/orchestrator.js';
+import { OutcomeStats } from './routing/outcomes.js';
+import { loadRankings, type Rankings } from './routing/rankings.js';
+import { ModelSelector } from './routing/selector.js';
+import { REQUIRED_SCORE, SKILL_LABELS, SKILLS, type Skill } from './routing/types.js';
+import type { CodingAgentRanking, ImageRanking, LlmRanking } from './routing/rankings.js';
+import type { EscalationSettings } from './routing/outcomes.js';
+
+export interface RoutingView {
+  mode: 'tiers' | 'auto';
+  rankings: { name: string; url: string; attribution: string; fetchedAt: string; method: 'seed' | 'api'; notes: string[]; error: string | null };
+  escalation: EscalationSettings;
+  skills: { id: Skill; label: string }[];
+  requiredScores: Record<number, number>;
+  models: (CatalogModel & {
+    enabled: boolean;
+    measured: ReturnType<App['modelMetrics']>[string] | null;
+    penalties: Record<Skill, number>;
+  })[];
+  leaderboards: { llm: LlmRanking[]; codingAgents: CodingAgentRanking[]; textToImage: ImageRanking[] };
+}
 
 export interface AppOptions {
   config: Config;
@@ -43,6 +68,8 @@ export interface AppOptions {
   provider?: ModelProvider;
   /** Count simulated (mock) spend toward the budget ceiling. For tests and the demo only. */
   budgetIncludesSimulated?: boolean;
+  /** Where API keys are looked up for the key list. Defaults to the environment, then the Keychain. */
+  keyLookup?: { env: Record<string, string | undefined>; keychain: (name: string) => string | undefined };
 }
 
 export interface InboundMessage {
@@ -85,7 +112,8 @@ export interface Health {
 const HELP =
   'Try: "remind me to return the package before Friday", "I need a haircut sometime this week", ' +
   '"tasks", "done with the return", "snooze that until Saturday", "don\'t remind me about that again", ' +
-  '"what should I do with my free hour?", "spent $23 at H-E-B", "spending", "status", "usage", "pause", "resume".';
+  '"what should I do with my free hour?", "spent $23 at H-E-B", "spending", "status", "usage", "pause", "resume", ' +
+  '"agent plan a cheap weekend trip to Austin".';
 
 const money = (n: number): string => `$${n.toFixed(2)}`;
 const capitalize = (s: string): string => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
@@ -114,6 +142,16 @@ export class App {
   readonly policy: PolicyEngine;
   readonly approvals: ApprovalStore;
   readonly executor: ToolExecutor;
+  readonly allowlist: ModelAllowlist;
+  readonly outcomes: OutcomeStats;
+  readonly selector: ModelSelector;
+  readonly keys: KeyRing;
+  readonly orchestrator: Orchestrator;
+  rankings: Rankings;
+  rankingsError: string | undefined;
+  private catalogCache: CatalogModel[] | undefined;
+  /** Images from recent agent runs, kept in memory only (never written to disk). */
+  private readonly recentImages = new Map<string, string[]>();
   private readonly provider: ModelProvider;
   private readonly budgetIncludesSimulated: boolean;
 
@@ -143,6 +181,29 @@ export class App {
     });
     this.budgetIncludesSimulated = opts.budgetIncludesSimulated ?? false;
 
+    const loaded = loadRankings(config.routing.rankingsPath);
+    this.rankings = loaded.rankings;
+    this.rankingsError = loaded.error;
+    for (const m of this.rankings.catalog) {
+      this.prices.seedIfMissing({
+        model: m.id,
+        inputPerMTok: m.price.inputPerMTok,
+        outputPerMTok: m.price.outputPerMTok,
+        cacheReadPerMTok: null,
+        source: 'openrouter catalog (rankings file snapshot)',
+        sourceTs: this.rankings.catalogPricesSeenAt ?? this.rankings.source.fetchedAt.slice(0, 10),
+      });
+    }
+    this.allowlist = new ModelAllowlist(this.db, this.clock);
+    this.allowlist.seed([...config.models.fast, ...config.models.balanced, ...config.models.premium, ...config.routing.extraEnabled]);
+    this.outcomes = new OutcomeStats(this.db, this.clock, config.routing.escalation);
+    this.selector = new ModelSelector(() => this.catalog(), this.allowlist, this.outcomes);
+    this.keys = new KeyRing(this.db, this.clock, {
+      timezone: config.timezone,
+      env: opts.keyLookup?.env ?? process.env,
+      keychain: opts.keyLookup?.keychain ?? ((name) => (process.platform === 'darwin' ? resolveSecret(name, {}) : undefined)),
+    });
+
     this.provider = opts.provider ?? this.buildProvider();
     const cls = (models: string[]): ClassPolicy => ({
       models,
@@ -162,6 +223,28 @@ export class App {
       budget: { monthlyUsd: config.budget.monthlyUsd, includeSimulated: this.budgetIncludesSimulated },
       maxConcurrency: config.models.maxConcurrency,
       onCallRecorded: () => this.checkBudgetAlerts(),
+      keyLimitUsd: () => (this.provider.keyLabel ? this.keys.limitFor(this.provider.keyLabel) : null),
+    });
+    if (config.routing.mode === 'auto') this.applyAutoPolicy();
+
+    this.orchestrator = new Orchestrator({
+      db: this.db,
+      clock: this.clock,
+      router: this.router,
+      selector: this.selector,
+      outcomes: this.outcomes,
+      telemetry: this.telemetry,
+      events: this.events,
+      settings: {
+        maxJobs: config.agent.maxJobs,
+        maxAttemptsPerJob: config.agent.maxAttemptsPerJob,
+        maxRunUsd: config.agent.maxRunUsd,
+        concurrency: config.agent.concurrency,
+        plannerDifficulty: config.agent.plannerDifficulty,
+        timeoutMs: config.agent.timeoutMs,
+        maxOutputTokens: config.agent.maxOutputTokens,
+        stream: config.models.stream,
+      },
     });
 
     this.registry = new ToolRegistry();
@@ -194,7 +277,8 @@ export class App {
   }
 
   private buildProvider(): ModelProvider {
-    if (this.config.models.provider === 'mock') return new MockProvider();
+    // Offline: the mock also plays the orchestrator and agents, so the whole system can be demoed.
+    if (this.config.models.provider === 'mock') return installDemoAgent(new MockProvider(), () => this.catalog());
     const apiKey = this.config.models.openrouterApiKey ?? resolveSecret('OPENROUTER_API_KEY');
     if (!apiKey) {
       throw new Error(
@@ -204,6 +288,142 @@ export class App {
       );
     }
     return new OpenRouterProvider({ apiKey, baseUrl: this.config.models.openrouterBaseUrl });
+  }
+
+  // -------------------------------------------------------------------------
+  // Auto routing
+  // -------------------------------------------------------------------------
+
+  /** Every model the router knows, with rankings, prices and scores. Cached until invalidated. */
+  catalog(): CatalogModel[] {
+    this.catalogCache ??= buildCatalog(this.rankings, {
+      tiers: { fast: this.config.models.fast, balanced: this.config.models.balanced, premium: this.config.models.premium },
+      livePrice: (id) => this.prices.get(id),
+    });
+    return this.catalogCache;
+  }
+
+  /** Call after rankings or prices change. */
+  invalidateCatalog(): void {
+    this.catalogCache = undefined;
+    if (this.config.routing.mode === 'auto') this.applyAutoPolicy();
+  }
+
+  reloadRankings(): void {
+    const loaded = loadRankings(this.config.routing.rankingsPath);
+    this.rankings = loaded.rankings;
+    this.rankingsError = loaded.error;
+    this.invalidateCatalog();
+  }
+
+  setModelEnabled(model: string, enabled: boolean, by: string): void {
+    this.allowlist.set(model, enabled, by);
+    this.events.record({ kind: enabled ? 'routing.model_enabled' : 'routing.model_disabled', actor: by, subjectType: 'model', subjectId: model, data: {} });
+    if (this.config.routing.mode === 'auto') this.applyAutoPolicy();
+  }
+
+  /**
+   * In auto mode the fixed tiers are replaced by the selector's choice from enabled models:
+   * reading texts is extraction at difficulty 1, balanced is general at 3, premium reasoning at 5.
+   * A tier keeps its configured list when no enabled model can serve it.
+   */
+  private applyAutoPolicy(): void {
+    const pick = (skill: 'extraction' | 'general' | 'reasoning', difficulty: 1 | 3 | 5, fallback: string[]): string[] =>
+      this.selector.select({ skill, difficulty, latencySensitive: difficulty === 1 })?.ladder.slice(0, 3) ?? fallback;
+    const cur = this.router.policy;
+    this.router.setPolicy({
+      fast: { ...cur.fast, models: pick('extraction', 1, this.config.models.fast) },
+      balanced: { ...cur.balanced, models: pick('general', 3, this.config.models.balanced) },
+      premium: { ...cur.premium, models: pick('reasoning', 5, this.config.models.premium) },
+    });
+  }
+
+  /** Measured per-model metrics over the last `days` days (real and simulated calls). */
+  modelMetrics(days = 30): Record<string, { calls: number; okRate: number | null; p50LatencyMs: number | null; p95LatencyMs: number | null; p50TtftMs: number | null; avgOutputTps: number | null; costUsd: number; simulatedCostUsd: number; testPassRate: number | null; jobAttempts: number }> {
+    const since = new Date(this.clock.now().getTime() - days * 86_400_000).toISOString();
+    const rows = this.db.all<{ model: string; outcome: string; latency_ms: number; ttft_ms: number | null; output_tps: number | null; cost_usd: number; cost_kind: string }>(
+      "SELECT model, outcome, latency_ms, ttft_ms, output_tps, cost_usd, cost_kind FROM llm_calls WHERE ts >= ? AND outcome != 'blocked_budget'",
+      since,
+    );
+    const pctl = (xs: number[], p: number): number | null => {
+      if (!xs.length) return null;
+      const sorted = [...xs].sort((a, b) => a - b);
+      return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]!;
+    };
+    const out: ReturnType<App['modelMetrics']> = {};
+    const groups = new Map<string, typeof rows>();
+    for (const r of rows) groups.set(r.model, [...(groups.get(r.model) ?? []), r]);
+    for (const [model, rs] of groups) {
+      const ok = rs.filter((r) => r.outcome === 'ok');
+      const tps = rs.map((r) => r.output_tps).filter((x): x is number => x !== null);
+      const att = this.db.get<{ n: number; passed: number }>(
+        "SELECT COUNT(*) AS n, COALESCE(SUM(outcome = 'passed'), 0) AS passed FROM agent_attempts WHERE model = ? AND ts >= ?",
+        model,
+        since,
+      )!;
+      out[model] = {
+        calls: rs.length,
+        okRate: rs.length ? ok.length / rs.length : null,
+        p50LatencyMs: pctl(ok.map((r) => r.latency_ms), 0.5),
+        p95LatencyMs: pctl(ok.map((r) => r.latency_ms), 0.95),
+        p50TtftMs: pctl(rs.map((r) => r.ttft_ms).filter((x): x is number => x !== null), 0.5),
+        avgOutputTps: tps.length ? tps.reduce((a, b) => a + b, 0) / tps.length : null,
+        costUsd: rs.filter((r) => r.cost_kind === 'provider_reported' || r.cost_kind === 'estimated').reduce((a, r) => a + r.cost_usd, 0),
+        simulatedCostUsd: rs.filter((r) => r.cost_kind === 'simulated').reduce((a, r) => a + r.cost_usd, 0),
+        testPassRate: att.n ? att.passed / att.n : null,
+        jobAttempts: att.n,
+      };
+    }
+    return out;
+  }
+
+  /** Everything the Models page needs: the checklist, rankings, scores and measured metrics. */
+  routingView(): RoutingView {
+    const enabled = this.allowlist.enabledIds();
+    const metrics = this.modelMetrics(30);
+    const src = this.rankings.source;
+    return {
+      mode: this.config.routing.mode,
+      rankings: { name: src.name, url: src.url, attribution: src.attribution, fetchedAt: src.fetchedAt, method: src.method, notes: src.notes, error: this.rankingsError ?? null },
+      escalation: this.config.routing.escalation,
+      skills: SKILLS.map((k) => ({ id: k, label: SKILL_LABELS[k] })),
+      requiredScores: REQUIRED_SCORE,
+      models: this.catalog().map((m) => ({
+        ...m,
+        enabled: enabled.has(m.id),
+        measured: metrics[m.id] ?? null,
+        penalties: Object.fromEntries(SKILLS.map((k) => [k, this.outcomes.penalty(m.id, k)])) as Record<Skill, number>,
+      })),
+      leaderboards: {
+        llm: [...this.rankings.llm].sort((a, b) => (b.intelligenceIndex ?? -1) - (a.intelligenceIndex ?? -1)).slice(0, 25),
+        codingAgents: [...this.rankings.codingAgents].sort((a, b) => (b.index ?? -1) - (a.index ?? -1)).slice(0, 20),
+        textToImage: [...this.rankings.textToImage].sort((a, b) => b.elo - a.elo).slice(0, 20),
+      },
+    };
+  }
+
+  /** Run the orchestrator and wait for the answer (CLI, texts). */
+  async runAgent(text: string, channel: string): Promise<AgentRunResult> {
+    const r = await this.orchestrator.run({ text, channel });
+    this.keepImages(r);
+    return r;
+  }
+
+  /** Start a run in the background and return its id (dashboard). */
+  startAgent(text: string, channel: string): string {
+    const { runId, done } = this.orchestrator.start({ text, channel });
+    void done.then((r) => this.keepImages(r));
+    return runId;
+  }
+
+  private keepImages(r: AgentRunResult): void {
+    if (!r.imageData.length) return;
+    this.recentImages.set(r.id, r.imageData.slice(0, 4));
+    while (this.recentImages.size > 20) this.recentImages.delete(this.recentImages.keys().next().value!);
+  }
+
+  imagesFor(runId: string): string[] {
+    return this.recentImages.get(runId) ?? [];
   }
 
   close(): void {
@@ -498,6 +718,9 @@ export class App {
       return { authorized: false, reply: null, correlationId: null, understoodBy: 'rejected' };
     }
 
+    const agentAsk = /^agent[:,]?\s+([\s\S]+)$/i.exec(msg.text.trim());
+    if (agentAsk && this.config.agent.enabled) return this.handleAgentMessage(agentAsk[1]!.trim(), msg);
+
     const wf = this.telemetry.startWorkflow({ workflow: 'message', feature: 'command' });
     const now = this.clock.now();
     try {
@@ -569,6 +792,33 @@ export class App {
       wf.finish({ succeeded: false, detail: message });
       return { authorized: true, reply: `That failed and nothing was changed: ${message}`, correlationId: wf.correlationId, understoodBy: 'not_understood' };
     }
+  }
+
+  /**
+   * "agent <request>": the orchestrator plans jobs, agents do them on the cheapest good-enough
+   * enabled models, answers are tested and escalated. Text and images only: no outside actions.
+   */
+  private async handleAgentMessage(request: string, msg: InboundMessage): Promise<MessageResult> {
+    const r = await this.runAgent(request, msg.channel);
+    const body = r.result ? (r.result.length > 1400 ? `${r.result.slice(0, 1400)}…\n(full answer on the dashboard)` : r.result) : 'The agents could not finish that.';
+    const why =
+      r.status === 'budget'
+        ? ` Stopped at the per-run cap of ${money(this.config.agent.maxRunUsd)}.`
+        : r.status === 'partial'
+          ? ' Some parts failed their checks.'
+          : r.status === 'failed'
+            ? ' Every part failed its checks.'
+            : '';
+    const imgs = r.images ? ` ${r.images} image${r.images === 1 ? '' : 's'} on the dashboard.` : '';
+    const cost = `${money(r.costUsd)}${r.simulated ? ' simulated' : ''}`;
+    const trailer = `(${r.jobs} job${r.jobs === 1 ? '' : 's'}${r.escalations ? `, ${r.escalations} escalation${r.escalations === 1 ? '' : 's'}` : ''}, ${cost}${r.modelsUsed.length ? `, ${r.modelsUsed.join(', ')}` : ''})`;
+    return {
+      authorized: true,
+      reply: `${body}${why}${imgs}\n${trailer}`,
+      correlationId: r.correlationId,
+      understoodBy: 'model',
+      ...(r.orchestratorModel ? { model: r.orchestratorModel } : {}),
+    };
   }
 
   /** Open tasks grouped by day and sorted by time (the "tasks" reply and the dashboard). */

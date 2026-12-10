@@ -5,6 +5,8 @@ import { buildDemoSnapshot } from "@/lib/homepilot/demo";
 import { parseEnv } from "@/lib/server/env";
 import { safeEqual, sessionSecret, signSession, verifySession } from "@/lib/server/session";
 import { paceStatus, summarizeModelCost, summarizePersonal } from "@/lib/spend";
+import { previewPick, runStats } from "@/lib/routing";
+import type { AgentRun, RoutingModel } from "@/lib/homepilot/schemas";
 
 describe("format", () => {
   it("shows tiny model costs honestly and big ones normally", () => {
@@ -103,5 +105,50 @@ describe("environment", () => {
     expect(parseEnv({ HOMEPILOT_API_TOKEN: "token-0123456789abcdef" }).HOMEPILOT_MODE).toBe("live");
     expect(() => parseEnv({ HOMEPILOT_MODE: "live" })).toThrow(/HOMEPILOT_API_TOKEN/);
     expect(() => parseEnv({ HOMEPILOT_API_TOKEN: "short" })).toThrow();
+  });
+});
+
+describe("routing helpers", () => {
+  const base = {
+    label: "m",
+    idVerified: true,
+    scoreSource: { general: "aa", reasoning: "aa", coding: "aa", extraction: "aa", image: "none" },
+    penalties: { general: 0, reasoning: 0, coding: 0, extraction: 0, image: 0 },
+    bench: { aaName: null, intelligenceIndex: null, codingAgentIndex: null, codingAgent: null, imageElo: null, imageRank: null, ttftS: null, firstAnswerTokenS: null, outputTps: null, costPerTaskUsd: null, timePerTaskMin: null, contextWindow: null },
+    measured: null,
+  } as const;
+  const mk = (id: string, score: number, blended: number, enabled = true): RoutingModel => ({
+    ...base,
+    id,
+    kind: "text",
+    enabled,
+    scores: { general: score, reasoning: score, coding: score, extraction: score, image: null },
+    penalties: { ...base.penalties },
+    price: { inputPerMTok: blended, outputPerMTok: blended, perImageUsd: null },
+    blendedPerMTok: blended,
+    scoreSource: { ...base.scoreSource },
+    bench: { ...base.bench },
+  });
+
+  it("previews the cheapest allowed model that clears the bar", () => {
+    const models = [mk("cheap", 40, 0.1), mk("mid", 70, 2), mk("top", 100, 16), mk("off", 95, 1, false)];
+    expect(previewPick(models, "reasoning", 35)).toEqual({ id: "cheap", belowTarget: false });
+    expect(previewPick(models, "reasoning", 75)).toEqual({ id: "top", belowTarget: false });
+    expect(previewPick([mk("cheap", 40, 0.1)], "reasoning", 90)).toEqual({ id: "cheap", belowTarget: true });
+    expect(previewPick(models, "image", 0)).toBeNull();
+    const penalised = [mk("mid", 70, 2), mk("top", 100, 16)];
+    penalised[0]!.penalties.coding = 20;
+    expect(previewPick(penalised, "coding", 55)!.id).toBe("top");
+  });
+
+  it("summarises runs", () => {
+    const run = (status: AgentRun["status"], jobs: number, escalations: number, costUsd: number): AgentRun => ({
+      id: status, correlationId: "c", channel: "x", startedAt: "2026-12-10T00:00:00Z", finishedAt: null, status, summary: null,
+      orchestratorModel: null, plannedBy: "model", jobs, attempts: jobs, escalations, costUsd, simulated: false, images: 0, error: null,
+    });
+    const s = runStats([run("succeeded", 2, 1, 0.1), run("failed", 2, 1, 0.3), run("running", 1, 0, 0)]);
+    expect(s).toMatchObject({ runs: 3, succeeded: 1, successRate: 0.5, escalationRate: 0.5 });
+    expect(s.avgCostUsd).toBeCloseTo(0.2);
+    expect(runStats([]).successRate).toBeNull();
   });
 });

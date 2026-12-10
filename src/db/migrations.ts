@@ -276,4 +276,103 @@ CREATE TABLE expenses (
 CREATE INDEX idx_expenses_spent ON expenses(deleted_at, spent_at);
 `,
   },
+  {
+    version: 4,
+    name: 'routing_and_agents',
+    sql: `
+-- Extra per-call metrics for auto routing. All nullable: older rows and non-streamed calls lack them.
+ALTER TABLE llm_calls ADD COLUMN ttft_ms INTEGER;
+ALTER TABLE llm_calls ADD COLUMN output_tps REAL;
+ALTER TABLE llm_calls ADD COLUMN skill TEXT;
+ALTER TABLE llm_calls ADD COLUMN difficulty INTEGER;
+ALTER TABLE llm_calls ADD COLUMN key_label TEXT;
+ALTER TABLE llm_calls ADD COLUMN generation_id TEXT;
+ALTER TABLE llm_calls ADD COLUMN upstream_provider TEXT;
+ALTER TABLE llm_calls ADD COLUMN finish_reason TEXT;
+CREATE INDEX idx_llm_calls_model ON llm_calls(model, ts);
+
+-- The checklist of models the router may choose from. A model missing here is not allowed.
+CREATE TABLE routing_models (
+  model      TEXT PRIMARY KEY,
+  enabled    INTEGER NOT NULL,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT NOT NULL DEFAULT 'default'
+);
+
+-- One row per request handed to the orchestrator.
+CREATE TABLE agent_runs (
+  id                 TEXT PRIMARY KEY,
+  correlation_id     TEXT NOT NULL,
+  channel            TEXT NOT NULL,
+  started_at         TEXT NOT NULL,
+  finished_at        TEXT,
+  status             TEXT NOT NULL CHECK (status IN ('running','succeeded','partial','failed','budget')),
+  summary            TEXT,
+  orchestrator_model TEXT,
+  planned_by         TEXT NOT NULL DEFAULT 'model' CHECK (planned_by IN ('model','fallback')),
+  jobs               INTEGER NOT NULL DEFAULT 0,
+  attempts           INTEGER NOT NULL DEFAULT 0,
+  escalations        INTEGER NOT NULL DEFAULT 0,
+  cost_usd           REAL NOT NULL DEFAULT 0,
+  simulated          INTEGER NOT NULL DEFAULT 0,
+  result             TEXT,
+  images             INTEGER NOT NULL DEFAULT 0,
+  error              TEXT
+);
+CREATE INDEX idx_agent_runs_started ON agent_runs(started_at);
+
+-- One row per job (sub-agent) in a run.
+CREATE TABLE agent_jobs (
+  run_id       TEXT NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,
+  job_id       TEXT NOT NULL,
+  seq          INTEGER NOT NULL,
+  title        TEXT NOT NULL,
+  skill        TEXT NOT NULL,
+  difficulty   INTEGER NOT NULL,
+  depends_on   TEXT NOT NULL DEFAULT '[]',
+  tests        TEXT NOT NULL DEFAULT '[]',
+  status       TEXT NOT NULL CHECK (status IN ('pending','running','passed','failed','skipped','budget')),
+  model        TEXT,
+  attempts     INTEGER NOT NULL DEFAULT 0,
+  escalations  INTEGER NOT NULL DEFAULT 0,
+  tests_total  INTEGER NOT NULL DEFAULT 0,
+  tests_passed INTEGER NOT NULL DEFAULT 0,
+  started_at   TEXT,
+  finished_at  TEXT,
+  PRIMARY KEY (run_id, job_id)
+);
+
+-- One row per try of a job. Escalation learns from these: models that keep failing tests for a
+-- skill are passed over for it, and hard skill/difficulty pairs ask for a stronger model.
+CREATE TABLE agent_attempts (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id       TEXT NOT NULL,
+  job_id       TEXT NOT NULL,
+  attempt      INTEGER NOT NULL,
+  ts           TEXT NOT NULL,
+  model        TEXT NOT NULL,
+  skill        TEXT NOT NULL,
+  difficulty   INTEGER NOT NULL,
+  outcome      TEXT NOT NULL CHECK (outcome IN ('passed','tests_failed','model_failed')),
+  tests_total  INTEGER NOT NULL DEFAULT 0,
+  tests_passed INTEGER NOT NULL DEFAULT 0,
+  failed_tests TEXT NOT NULL DEFAULT '[]',
+  ttft_ms      INTEGER,
+  latency_ms   INTEGER NOT NULL DEFAULT 0,
+  simulated    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX idx_agent_attempts_model ON agent_attempts(model, skill, id);
+CREATE INDEX idx_agent_attempts_skill ON agent_attempts(skill, difficulty, id);
+CREATE INDEX idx_agent_attempts_run ON agent_attempts(run_id);
+
+-- Metadata about API keys. The secret itself is NEVER stored: only a short fingerprint.
+CREATE TABLE api_keys (
+  label             TEXT PRIMARY KEY,
+  monthly_limit_usd REAL,
+  last_checked_at   TEXT,
+  last_check        TEXT,
+  updated_at        TEXT NOT NULL
+);
+`,
+  },
 ];

@@ -60,13 +60,22 @@ approval and resume. The approval and idempotency pieces already exist.
 Nudge timing learned from your explicit feedback, model comparisons on real traffic (cost,
 success, speed, quality), optional semantic memory, a fuller dashboard.
 
+**Auto routing and agents: built offline (2026-12-10).** Orchestrator, ranked model checklist,
+automatic job tests, escalation inside a job and over time, TTFT and per-key tracking, and the
+Agent, Models and Keys dashboard pages ([routing.md](routing.md)). Waiting on: a first run against
+real models on the Mac, a free Artificial Analysis Data API key for `rankings refresh`, and a
+decision on `HOMEPILOT_ROUTING_MODE=auto` for texts. Next: a coding worker that hands coding jobs
+to an existing coding-agent CLI (needs approval: it runs a shell), and tools for agent jobs
+through the policy engine.
+
 ## Smaller items noted along the way
 
 - Recurring tasks (the schema allows for it; no rule engine yet).
 - "Missed while offline" summary after the Mac wakes.
 - Log rotation for the launchd service.
 - Viewing the dashboard from a phone (for example over Tailscale) without exposing the port.
-- A cheap model that rates how hard a request is and routes it to the fast, balanced or premium
-  tier, compared against a fixed model on real traffic.
+- ~~A cheap model that rates how hard a request is and routes it~~: done as the orchestrator,
+  which rates each job's skill and difficulty. Comparing it against a fixed model on real traffic
+  is still to do.
 - A dashboard view for approving requests with a button rather than typing the code.
-- Move the OpenRouter adapter to streaming if long outputs are ever needed.
+- ~~Move the OpenRouter adapter to streaming~~: done for agent jobs (measures time to first token).

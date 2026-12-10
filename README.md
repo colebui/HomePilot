@@ -47,6 +47,12 @@ single-use approvals bound to the exact action, and every model call is logged w
   from third-party content (prompt injection). See [docs/security-model.md](docs/security-model.md).
 - **Model routing through OpenRouter** with per-tier model lists, ordered fallbacks, timeouts,
   a concurrency limit and a monthly spend ceiling. See [Why OpenRouter](#why-openrouter) below.
+- **Auto routing and agents.** Text `agent <request>`: an orchestrator plans jobs, each job runs
+  on the cheapest model on your checklist that is good enough for its skill and difficulty
+  (ranked with [Artificial Analysis](https://artificialanalysis.ai/) data), every answer is
+  checked by automatic tests, and failing jobs move to a stronger model. Models that keep
+  failing a skill get passed over. Time to first token, speed, spend per key and per-key caps are
+  tracked. See [docs/routing.md](docs/routing.md), which also answers "do we need a harness?".
 - **Honest cost reporting.** Provider-reported charges, estimates, and simulated demo numbers
   are kept apart and labelled. The report also shows what share of the work never needed a model.
 - **Expenses by text.** "spent $23 at H-E-B", "paid 45 for gas yesterday", "$12 lunch at
@@ -55,7 +61,7 @@ single-use approvals bound to the exact action, and every model call is logged w
 - **Web dashboard** in [`web/`](web/README.md): Next.js 16 (App Router, Server Components,
   Server Actions), Today, Upcoming, Activity and Spending pages, a contract test against the
   real service, and a public demo mode with generated data.
-- **194 offline service tests**, 51 dashboard tests and browser smoke tests, a 13-step dry-run
+- **234 offline service tests**, 59 dashboard tests and browser smoke tests, a 13-step dry-run
   demo, and no API key needed for any of them.
 
 Stack: TypeScript, Node.js 22.13+, the built-in `node:sqlite` (no native add-ons), zod for
@@ -70,7 +76,7 @@ web/  Next.js app ──server-side fetch, Bearer token──▶  HomePilot serv
        └─ the token never reaches the browser                   └─ SQLite
 ```
 
-Four pages, each answering a question you would ask an assistant:
+Seven pages, each answering a question you would ask an assistant:
 
 | Page | Answers |
 | --- | --- |
@@ -78,6 +84,9 @@ Four pages, each answering a question you would ask an assistant:
 | **Upcoming** | My list by day, every scheduled reminder on a timeline, and the approval history |
 | **Activity** | What HomePilot did, grouped by day and filterable: tasks, reminders, texts, money, system |
 | **Spending** | My spending this month against a budget, by day and category, with a month-end projection; then what HomePilot costs: model spend against its cap, cost per text, share of texts that needed no model, response times and failures per model, and the same calls priced on Claude alone |
+| **Agent** | Ask for something; see each run's jobs, which model did each, every failed check and escalation, time to first token and cost |
+| **Models** | The checklist of models the router may use, who it would pick for each skill and difficulty, rankings, and measured TTFT, latency, test pass rate and spend per model |
+| **Keys** | Which API keys HomePilot can find (by fingerprint), what each spent this month, and a monthly cap |
 
 How it's built, briefly: every service response is parsed with a zod schema before a component
 sees it; CI regenerates real responses from the service and checks them against those schemas
@@ -95,7 +104,9 @@ screen-reader accessible, and work in light and dark mode. Details in [web/READM
 | Nudge engine | **Working** | Deterministic rules: quiet hours, daily cap, cooldowns, calendar fit |
 | Plain-text commands | **Working** | Parser first, small model only as a fallback. Several requests in one text |
 | Policy and approvals | **Working** | Tiers A/B/C, default-deny scopes, hash-bound single-use approvals, kill switch |
-| Usage and cost tracking | **Working** | Per call, per feature, budget alerts, hypothetical Claude-only comparison |
+| Usage and cost tracking | **Working** | Per call, per feature, budget alerts, hypothetical Claude-only comparison, TTFT and speed, spend per API key |
+| Auto routing, orchestrator, escalation | **Built, offline only** | Tested with simulated models; not yet run against real models or deployed to the Mac |
+| Rankings | **Seeded by hand** | From Artificial Analysis's public pages on 2026-12-10; `rankings refresh` needs a free Data API key |
 | iMessage | **Working on the Mac mini** | Reads your texts, replies, and texts reminders through `imsg`. Off by default |
 | Model calls | **Working through OpenRouter** | Mock provider by default; live since 2026-11-17 |
 | launchd service | **Running on the Mac mini** | LaunchAgent from `scripts/launchd/`, also serves the dashboard |
@@ -154,6 +165,10 @@ real on a Mac (iMessage, launchd, dashboard), follow [docs/operations.md](docs/o
 | `approvals`, `permissions`, `events` | Safety state and audit trail |
 | `health`, `usage`, `usage export` | Status, cost report, raw export (CSV or JSON) |
 | `models sync` | Refresh model prices from OpenRouter's public catalog (no key needed) |
+| `agent "<request>"` | Run the orchestrator and print every job, try, model, TTFT and cost |
+| `models list / enable / disable / pick` | The model checklist, and why the router would pick a model |
+| `rankings show / refresh` | Rankings freshness; refresh from the Artificial Analysis Data API |
+| `keys`, `keys check`, `keys limit` | API key status, OpenRouter usage check, monthly caps |
 | `imessage status`, `imessage send-test` | Check the iMessage setup, send one test text |
 | `serve` | Dashboard only, at `http://127.0.0.1:8787` |
 | `backup [DIR]` | Consistent copy of the database |
@@ -161,7 +176,8 @@ real on a Mac (iMessage, launchd, dashboard), follow [docs/operations.md](docs/o
 Things you can text: "remind me to X tomorrow at 10am", "I need to X before Friday", "tasks",
 "X done", "done with X and Y", "going to X now", "snooze that until tomorrow 8am", "dismiss X",
 "what should I do with my free hour?", "spent $23 at H-E-B", "paid 45 for gas yesterday",
-"spending", "undo expense", "pause", "resume", "usage", "approve CODE", "deny CODE".
+"spending", "undo expense", "pause", "resume", "usage", "approve CODE", "deny CODE",
+"agent <anything that ends in text or an image>".
 Several of these can go in one text.
 
 When a model, not the parser, understood a message, the reply ends with `(read by <model>)`,
@@ -240,6 +256,7 @@ security add-generic-password -U -s homepilot -a OPENROUTER_API_KEY -w
 
 - [docs/architecture.md](docs/architecture.md): design, diagram, delivery guarantees, risks and assumptions
 - [docs/security-model.md](docs/security-model.md): tiers, approvals, prompt injection, known gaps
+- [docs/routing.md](docs/routing.md): auto routing, the orchestrator, escalation, rankings, and whether a harness is needed
 - [docs/cost-methodology.md](docs/cost-methodology.md): how costs and the Claude-only comparison are calculated
 - [docs/operations.md](docs/operations.md): install, iMessage setup, launchd, dashboard, backup, uninstall
 - [docs/integration-matrix.md](docs/integration-matrix.md): what is reused from OpenClaw and what HomePilot builds
@@ -259,13 +276,15 @@ src/
   notify/                outbox and delivery channels
   nudges/                deterministic nudge engine
   intent/                command parser and the model fallback contract
-  models/                router, OpenRouter adapter, mock provider, price book
+  models/                router, OpenRouter adapter (streaming, images, key check), mock provider, price book
+  routing/               rankings, model checklist, selector, orchestrator, job tests, escalation, API keys
   telemetry/             usage recording, reports, export
   tools/                 policy engine, executor, built-in tools
   api/                   loopback HTTP API, dashboard views (insights, activity), basic HTML dashboard
   integrations/          imessage (imsg), google-calendar (mock), openclaw (unused skill)
 scripts/                 demo, API samples for the contract test, read-only host audit, launchd template
-tests/                   194 tests, all offline
+rankings/                Artificial Analysis rankings and the routable model catalog (refreshable)
+tests/                   234 tests, all offline
 web/                     Next.js dashboard (its own package; see web/README.md)
 ```
 

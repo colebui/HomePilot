@@ -57,6 +57,7 @@ describe('OpenRouterProvider (fake fetch; the live API has not been called)', ()
       model: 'deepseek/deepseek-v4.1-flash-1017',
       usage: { inputTokens: 194, outputTokens: 2, cachedTokens: 100 },
       reportedCostUsd: 0.00095,
+      generationId: 'gen-1',
     });
   });
 

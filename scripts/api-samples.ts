@@ -16,19 +16,24 @@ import { loadConfig } from '../src/config.js';
 import { MockCalendar } from '../src/integrations/google-calendar/calendar.js';
 import { MockProvider } from '../src/models/mock.js';
 import { DryRunChannel } from '../src/notify/notifier.js';
+import { installDemoAgent } from '../src/routing/demo-provider.js';
 
 const out = process.argv[2] ?? 'web/tests/fixtures/api-samples.json';
 const TOKEN = 'sample-token-0123456789abcdef';
 
 async function main(): Promise<void> {
   const clock = new FakeClock('2026-11-16T15:00:00.000Z');
+  const provider = new MockProvider();
   const app = App.open({
     config: loadConfig({ HOMEPILOT_DB_PATH: ':memory:' }),
     clock,
     channel: new DryRunChannel(),
     calendar: new MockCalendar(),
-    provider: new MockProvider(),
+    provider,
+    // Never look at real keys: the samples are committed.
+    keyLookup: { env: {}, keychain: () => undefined },
   });
+  installDemoAgent(provider, () => app.catalog());
   const say = (text: string) => app.handleMessage({ sender: 'local-cli', channel: 'samples', text });
 
   await say('remind me to call the dentist at 10am');
@@ -50,6 +55,11 @@ async function main(): Promise<void> {
   app.policy.grant('shopping.purchase');
   await app.executor.run({ tool: 'shopping.place_order', input: { retailer: 'heb', totalUsd: 42.5, orderRef: 'CART-1' }, origin: 'user', idempotencyKey: 'sample-order' });
 
+  // Agent runs with the offline demo models: one that plans several jobs, one that makes an image.
+  const run = await app.runAgent('compare two options for a weekend trip and make a poster image', 'samples');
+  await app.runAgent('write a python script to rename photos by date', 'samples');
+  app.keys.setLimit('openrouter:default', 25);
+
   const probe = createApiServer(app, { token: TOKEN, port: 0 });
   await new Promise<void>((r) => probe.listen(0, '127.0.0.1', r));
   const port = (probe.address() as AddressInfo).port;
@@ -57,10 +67,25 @@ async function main(): Promise<void> {
   const server = createApiServer(app, { token: TOKEN, port });
   await new Promise<void>((r) => server.listen(port, '127.0.0.1', r));
 
-  const routes = ['/api/health', '/api/usage', '/api/agenda', '/api/tasks', '/api/approvals', '/api/insights', '/api/activity', '/api/reminders', '/api/spending'];
+  const routes = [
+    '/api/health',
+    '/api/usage',
+    '/api/agenda',
+    '/api/tasks',
+    '/api/approvals',
+    '/api/insights',
+    '/api/activity',
+    '/api/reminders',
+    '/api/spending',
+    '/api/routing/models',
+    '/api/agent/runs',
+    '/api/agent/run',
+    '/api/keys',
+  ];
+  const query: Record<string, string> = { '/api/agent/run': `?id=${run.id}` };
   const samples: Record<string, unknown> = {};
   for (const route of routes) {
-    const res = await fetch(`http://127.0.0.1:${port}${route}`, { headers: { Authorization: `Bearer ${TOKEN}` } });
+    const res = await fetch(`http://127.0.0.1:${port}${route}${query[route] ?? ''}`, { headers: { Authorization: `Bearer ${TOKEN}` } });
     if (!res.ok) throw new Error(`${route}: ${res.status}`);
     samples[route] = await res.json();
   }

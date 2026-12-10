@@ -1,5 +1,7 @@
 import { DateTime } from "luxon";
-import type { HomePilotSource } from "./source";
+import { HomePilotError, type HomePilotSource } from "./source";
+import { DEMO_ENABLED, demoKeys, demoRouting, demoRuns } from "./demo-routing";
+import { AgentRunSchema } from "./schemas";
 import type {
   ActivityItem,
   Agenda,
@@ -535,7 +537,11 @@ export function buildDemoSnapshot(nowDate: Date, opts: { days?: number; complete
 export function createDemoSource(clock: () => Date = () => new Date()): HomePilotSource {
   const completed = new Set<string>();
   const hiddenExpenses = new Set<string>();
+  const enabled = new Set<string>(DEMO_ENABLED);
+  const asked: { id: string; text: string; at: Date }[] = [];
+  const limits = new Map<string, number | null>();
   const snap = (days?: number) => buildDemoSnapshot(clock(), { days, completed, hiddenExpenses });
+  const runs = () => demoRuns(clock(), asked);
   return {
     mode: "demo",
     health: async () => snap().health,
@@ -557,6 +563,27 @@ export function createDemoSource(clock: () => Date = () => new Date()): HomePilo
     },
     deleteExpense: async (id) => {
       hiddenExpenses.add(id);
+    },
+    routing: async () => demoRouting(enabled),
+    setModelEnabled: async (id, on) => {
+      if (on) enabled.add(id);
+      else enabled.delete(id);
+    },
+    agentRuns: async () => runs().map((r) => AgentRunSchema.parse(r.detail.run)),
+    agentRun: async (id) => {
+      const r = runs().find((x) => x.detail.run.id === id);
+      if (!r) throw new HomePilotError("http", "Run not found", 404);
+      return r.detail;
+    },
+    startAgentRun: async (text) => {
+      const id = `run_demo_${asked.length + 1}`;
+      asked.push({ id, text, at: clock() });
+      if (asked.length > 20) asked.shift();
+      return { id };
+    },
+    keys: async () => demoKeys().map((k) => (limits.has(k.label) ? { ...k, monthlyLimitUsd: limits.get(k.label)! } : k)),
+    setKeyLimit: async (label, usd) => {
+      limits.set(label, usd);
     },
   };
 }

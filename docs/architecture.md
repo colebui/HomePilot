@@ -41,6 +41,29 @@ shopping and bookings are still mocked or not written; see the README status tab
 
 One process, one SQLite file, no network listener except the optional dashboard on 127.0.0.1.
 
+### Auto routing and agents
+
+```
+"agent <request>" (text, dashboard, CLI)
+      |
+      v
+Orchestrator --plan (JSON)--> jobs: skill, difficulty, dependencies, automatic tests
+      |                                  |
+      |        ModelSelector <-- catalog (rankings file + live prices) <-- Artificial Analysis
+      |             |        <-- checklist (routing_models)
+      |             |        <-- try history (agent_attempts): penalties and bumps
+      |             v
+      +--> job runner: cheapest good-enough model -> ModelRouter.complete -> OpenRouter / mock
+                 |  shared context: earlier results + NOTE lines
+                 |  checks fail -> next stronger model on the ladder
+                 v
+           synthesis -> answer (+ images) -> reply; runs, jobs, tries and calls recorded
+```
+
+The orchestrator has no tools: it produces text and images only. Anything that acts in the world
+remains a tool behind the policy engine. Details and the harness recommendation:
+[routing.md](routing.md).
+
 ## Decisions
 
 **HomePilot is a separate repository and process, beside OpenClaw.** Nothing is written under

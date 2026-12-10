@@ -24,6 +24,16 @@ export interface LlmCallRecord {
   isFallback: boolean;
   outcome: CallOutcome;
   errorCategory?: ErrorCategory | 'budget';
+  /** Time to first token, when the answer was streamed (or simulated by the mock). */
+  ttftMs?: number;
+  /** Routing context, set when the auto router chose the model. */
+  skill?: string;
+  difficulty?: number;
+  /** Which API key paid, e.g. "openrouter:default". Never the key itself. */
+  keyLabel?: string;
+  generationId?: string;
+  upstreamProvider?: string;
+  finishReason?: string;
 }
 
 export interface WorkflowHandle {
@@ -91,12 +101,17 @@ export class Telemetry {
     if (hasTokens && !baseline) notes.push(`no baseline price for "${this.opts.baselineModel}"`);
     if (baseline?.note) notes.push(`baseline: ${baseline.note}`);
 
+    // Output speed only means something when the stream's first token time is known.
+    const genMs = rec.ttftMs !== undefined ? rec.latencyMs - rec.ttftMs : undefined;
+    const outputTps = genMs !== undefined && genMs > 0 && rec.usage.outputTokens > 0 ? rec.usage.outputTokens / (genMs / 1000) : null;
+
     this.db.run(
       `INSERT INTO llm_calls (id, ts, correlation_id, workflow, feature, task_class, provider, via, model,
          input_tokens, output_tokens, cached_tokens, cost_usd, cost_kind, price_source, price_source_ts,
          latency_ms, timed_out, attempt, is_fallback, outcome, error_category,
-         baseline_model, baseline_cost_usd, baseline_price_date, baseline_note)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         baseline_model, baseline_cost_usd, baseline_price_date, baseline_note,
+         ttft_ms, output_tps, skill, difficulty, key_label, generation_id, upstream_provider, finish_reason)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       this.clock.now().toISOString(),
       rec.correlationId,
@@ -123,6 +138,14 @@ export class Telemetry {
       baseline?.usd ?? null,
       baseline?.priceDate ?? null,
       notes.length ? notes.join('; ') : null,
+      rec.ttftMs !== undefined ? Math.round(rec.ttftMs) : null,
+      outputTps,
+      rec.skill ?? null,
+      rec.difficulty ?? null,
+      rec.keyLabel ?? null,
+      rec.generationId ?? null,
+      rec.upstreamProvider ?? null,
+      rec.finishReason ?? null,
     );
     return id;
   }
@@ -184,15 +207,33 @@ export class Telemetry {
    * Model spend so far this calendar month (local time zone).
    * Simulated cost is excluded unless asked for: it was never billed.
    */
-  monthSpendUsd(opts: { includeSimulated?: boolean } = {}): number {
+  monthSpendUsd(opts: { includeSimulated?: boolean; keyLabel?: string } = {}): number {
     const from = startOfLocalMonth(this.clock.now(), this.opts.timezone).toISOString();
     const kinds = opts.includeSimulated
       ? "('provider_reported','estimated','simulated')"
       : "('provider_reported','estimated')";
+    if (opts.keyLabel !== undefined) {
+      return this.db.get<{ total: number }>(
+        `SELECT COALESCE(SUM(cost_usd), 0) AS total FROM llm_calls WHERE ts >= ? AND cost_kind IN ${kinds} AND key_label = ?`,
+        from,
+        opts.keyLabel,
+      )!.total;
+    }
     return this.db.get<{ total: number }>(
       `SELECT COALESCE(SUM(cost_usd), 0) AS total FROM llm_calls WHERE ts >= ? AND cost_kind IN ${kinds}`,
       from,
     )!.total;
+  }
+
+  /** Everything one unit of work has cost so far (simulated cost included: callers decide). */
+  spendFor(correlationId: string): { realUsd: number; simulatedUsd: number } {
+    const r = this.db.get<{ real: number; sim: number }>(
+      `SELECT COALESCE(SUM(CASE WHEN cost_kind IN ('provider_reported','estimated') THEN cost_usd END), 0) AS real,
+              COALESCE(SUM(CASE WHEN cost_kind = 'simulated' THEN cost_usd END), 0) AS sim
+       FROM llm_calls WHERE correlation_id = ?`,
+      correlationId,
+    )!;
+    return { realUsd: r.real, simulatedUsd: r.sim };
   }
 
   callsFor(correlationId: string): number {

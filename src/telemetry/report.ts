@@ -332,6 +332,7 @@ const CSV_COLUMNS = [
   'input_tokens', 'output_tokens', 'cached_tokens', 'cost_usd', 'cost_kind', 'currency', 'price_source',
   'price_source_ts', 'latency_ms', 'timed_out', 'attempt', 'is_fallback', 'outcome', 'error_category',
   'baseline_model', 'baseline_cost_usd', 'baseline_price_date', 'baseline_note',
+  'ttft_ms', 'output_tps', 'skill', 'difficulty', 'key_label', 'generation_id', 'upstream_provider', 'finish_reason',
 ] as const;
 
 export function exportLlmCalls(db: Db, format: 'json' | 'csv'): string {

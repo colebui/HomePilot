@@ -102,3 +102,56 @@ export async function logout(): Promise<void> {
   (await cookies()).delete(SESSION_COOKIE);
   redirect("/login");
 }
+
+const ModelId = z.string().min(3).max(120).regex(/^[A-Za-z0-9._:~/-]+$/);
+
+/** Tick or untick a model on the router's checklist. */
+export async function setModelEnabled(id: string, enabled: boolean): Promise<{ ok: boolean; error?: string }> {
+  const parsed = ModelId.safeParse(id);
+  if (!parsed.success || typeof enabled !== "boolean") return { ok: false, error: "Unknown model." };
+  try {
+    await (await getHomePilot()).setModelEnabled(parsed.data, enabled);
+    refresh();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: failure(err) };
+  }
+}
+
+export interface AgentState {
+  error: string | null;
+}
+
+/** Hand a request to the orchestrator, then open its run page (the run continues in the background). */
+export async function startAgent(_prev: AgentState, form: FormData): Promise<AgentState> {
+  const text = z.string().trim().min(3).max(4000).safeParse(form.get("text"));
+  if (!text.success) return { error: "Describe what you want done (3 to 4000 characters)." };
+  let id: string;
+  try {
+    id = (await (await getHomePilot()).startAgentRun(text.data)).id;
+  } catch (err) {
+    return { error: failure(err) };
+  }
+  redirect(`/agent/${encodeURIComponent(id)}`);
+}
+
+export interface KeyLimitState {
+  error: string | null;
+  saved?: boolean;
+}
+
+export async function setKeyLimit(_prev: KeyLimitState, form: FormData): Promise<KeyLimitState> {
+  const label = z.string().regex(/^[a-z0-9]+:[a-z0-9_-]+$/).safeParse(form.get("label"));
+  const raw = String(form.get("limit") ?? "").trim();
+  const limit = raw === "" ? null : Number(raw);
+  if (!label.success || (limit !== null && (!Number.isFinite(limit) || limit < 0 || limit > 100_000))) {
+    return { error: "Enter a monthly cap in dollars, or leave it empty for no cap." };
+  }
+  try {
+    await (await getHomePilot()).setKeyLimit(label.data, limit);
+    refresh();
+    return { error: null, saved: true };
+  } catch (err) {
+    return { error: failure(err) };
+  }
+}

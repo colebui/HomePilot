@@ -102,6 +102,27 @@ const EnvSchema = z.object({
   HOMEPILOT_LLM_MAX_CONCURRENCY: int(2, 1, 16),
   HOMEPILOT_LLM_MAX_OUTPUT_TOKENS: int(1024, 16, 32_000),
 
+  HOMEPILOT_LLM_STREAM: bool(true),
+
+  /** tiers = use the fixed fast/balanced/premium lists; auto = rank enabled models per job. */
+  HOMEPILOT_ROUTING_MODE: z.enum(['tiers', 'auto']).optional().default('tiers'),
+  HOMEPILOT_RANKINGS_PATH: z.string().optional().default('./rankings/artificialanalysis.json'),
+  /** Models enabled on first run, besides the tier lists. Later changes live in the database. */
+  HOMEPILOT_ROUTING_EXTRA_ENABLED: csv(['google/gemini-nano-banana-3']),
+  HOMEPILOT_ESCALATION_FAILURE_RATE: num(0.4, 0.05, 1),
+  HOMEPILOT_ESCALATION_MIN_SAMPLES: int(5, 1, 1000),
+  HOMEPILOT_ESCALATION_WINDOW: int(20, 2, 10_000),
+
+  HOMEPILOT_AGENT_ENABLED: bool(true),
+  HOMEPILOT_AGENT_MAX_JOBS: int(6, 1, 16),
+  HOMEPILOT_AGENT_MAX_ATTEMPTS: int(3, 1, 6),
+  HOMEPILOT_AGENT_MAX_RUN_USD: num(0.5, 0, 1000),
+  HOMEPILOT_AGENT_CONCURRENCY: int(3, 1, 8),
+  HOMEPILOT_AGENT_PLANNER_DIFFICULTY: int(3, 1, 5),
+  HOMEPILOT_AGENT_TIMEOUT_MS: int(120_000, 1000, 900_000),
+  HOMEPILOT_AGENT_MAX_OUTPUT_TOKENS: int(4096, 64, 64_000),
+  ARTIFICIAL_ANALYSIS_API_KEY: z.string().optional(),
+
   HOMEPILOT_MONTHLY_BUDGET_USD: num(20, 0, 100_000),
   /** Optional monthly budget for personal expenses texted to HomePilot. 0 = none. */
   HOMEPILOT_SPENDING_BUDGET_USD: num(0, 0, 10_000_000),
@@ -159,6 +180,24 @@ export interface Config {
     timeoutMs: number;
     maxRetries: number;
     maxConcurrency: number;
+    maxOutputTokens: number;
+    stream: boolean;
+  };
+  routing: {
+    mode: 'tiers' | 'auto';
+    rankingsPath: string;
+    extraEnabled: string[];
+    escalation: { failureRate: number; minSamples: number; window: number };
+    artificialAnalysisApiKey: string | undefined;
+  };
+  agent: {
+    enabled: boolean;
+    maxJobs: number;
+    maxAttemptsPerJob: number;
+    maxRunUsd: number;
+    concurrency: number;
+    plannerDifficulty: 1 | 2 | 3 | 4 | 5;
+    timeoutMs: number;
     maxOutputTokens: number;
   };
   budget: {
@@ -224,6 +263,28 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       maxRetries: e.HOMEPILOT_LLM_MAX_RETRIES,
       maxConcurrency: e.HOMEPILOT_LLM_MAX_CONCURRENCY,
       maxOutputTokens: e.HOMEPILOT_LLM_MAX_OUTPUT_TOKENS,
+      stream: e.HOMEPILOT_LLM_STREAM,
+    },
+    routing: {
+      mode: e.HOMEPILOT_ROUTING_MODE,
+      rankingsPath: e.HOMEPILOT_RANKINGS_PATH,
+      extraEnabled: e.HOMEPILOT_ROUTING_EXTRA_ENABLED,
+      escalation: {
+        failureRate: e.HOMEPILOT_ESCALATION_FAILURE_RATE,
+        minSamples: e.HOMEPILOT_ESCALATION_MIN_SAMPLES,
+        window: e.HOMEPILOT_ESCALATION_WINDOW,
+      },
+      artificialAnalysisApiKey: e.ARTIFICIAL_ANALYSIS_API_KEY || undefined,
+    },
+    agent: {
+      enabled: e.HOMEPILOT_AGENT_ENABLED,
+      maxJobs: e.HOMEPILOT_AGENT_MAX_JOBS,
+      maxAttemptsPerJob: e.HOMEPILOT_AGENT_MAX_ATTEMPTS,
+      maxRunUsd: e.HOMEPILOT_AGENT_MAX_RUN_USD,
+      concurrency: e.HOMEPILOT_AGENT_CONCURRENCY,
+      plannerDifficulty: e.HOMEPILOT_AGENT_PLANNER_DIFFICULTY as 1 | 2 | 3 | 4 | 5,
+      timeoutMs: e.HOMEPILOT_AGENT_TIMEOUT_MS,
+      maxOutputTokens: e.HOMEPILOT_AGENT_MAX_OUTPUT_TOKENS,
     },
     budget: {
       monthlyUsd: e.HOMEPILOT_MONTHLY_BUDGET_USD,

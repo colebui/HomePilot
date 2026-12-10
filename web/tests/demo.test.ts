@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildDemoSnapshot, createDemoSource } from "@/lib/homepilot/demo";
+import { AgentRunDetailSchema, AgentRunsSchema, ApiKeysSchema, RoutingViewSchema } from "@/lib/homepilot/schemas";
 import {
   ActivitySchema,
   AgendaSchema,
@@ -66,5 +67,36 @@ describe("demo data", () => {
   it("answers commands without pretending anything was saved", async () => {
     const reply = await createDemoSource().say("spent $5 on coffee");
     expect(reply.reply).toMatch(/demo, so nothing was saved/);
+  });
+});
+
+describe("demo routing, agent and keys", () => {
+  it("match the live API's shapes and remember changes in memory", async () => {
+    const src = createDemoSource(() => new Date("2026-12-10T18:00:00Z"));
+    const view = RoutingViewSchema.parse(await src.routing());
+    expect(view.models.find((m) => m.id === "google/gemini-4-neon")!.enabled).toBe(false);
+    await src.setModelEnabled("google/gemini-4-neon", true);
+    expect((await src.routing()).models.find((m) => m.id === "google/gemini-4-neon")!.enabled).toBe(true);
+
+    const runs = AgentRunsSchema.parse(await src.agentRuns());
+    expect(runs.length).toBeGreaterThanOrEqual(2);
+    for (const r of runs) AgentRunDetailSchema.parse(await src.agentRun(r.id));
+    const { id } = await src.startAgentRun("what should I cook?");
+    expect((await src.agentRuns())[0]!.id).toBe(id);
+    expect((await src.agentRun(id)).run.result).toMatch(/cook/);
+    await expect(src.agentRun("nope")).rejects.toThrow(/not found/);
+
+    ApiKeysSchema.parse(await src.keys());
+    await src.setKeyLimit("openrouter:default", 7);
+    expect((await src.keys())[0]!.monthlyLimitUsd).toBe(7);
+  });
+
+  it("demo run costs add up", async () => {
+    const src = createDemoSource(() => new Date("2026-12-10T18:00:00Z"));
+    for (const r of await src.agentRuns()) {
+      const d = await src.agentRun(r.id);
+      expect(d.calls.reduce((s, c) => s + c.cost_usd, 0)).toBeCloseTo(r.costUsd, 4);
+      expect(d.attempts.length).toBe(r.attempts);
+    }
   });
 });
