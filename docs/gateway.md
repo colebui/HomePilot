@@ -150,15 +150,20 @@ health, each model's speed, the keys (with a form to make one) and the last 30 r
 
 ## Before using it for real
 
-- The provider-native model names in [config/gateway-models.json](../config/gateway-models.json)
-  for OpenAI, Gemini and DeepSeek are guesses from the catalog ids and have not been checked
-  against the providers. Run `homepilot gateway models --check --write` once on the Mac with the
-  keys in place. It asks each provider for its model list and records the names that exist.
-  Until then, a wrong name fails over to OpenRouter, which costs time but not correctness.
+- The checked models' OpenRouter names were confirmed on the Mac on 2026-12-10. The direct
+  names for OpenAI, Gemini and DeepSeek are guesses from the catalog ids, because no direct keys
+  were set then. After adding a direct key, run `homepilot gateway models --check --write`. It
+  asks each provider for its model list and records the names that exist. Until then, a wrong
+  name fails over to OpenRouter, which costs time but not correctness.
+- On OpenRouter a reasoning model's thinking counts against `max_tokens`. When an app asks for
+  fewer than 1024 tokens and no reasoning, the gateway sends 1024 so the answer is not used up by
+  thinking. A first run with a 20-token limit came back empty before this. The app may get a
+  slightly longer answer than it asked for, and only tokens actually produced are billed.
 - Image generation is not offered through the gateway (HomePilot's agent still makes images
   through OpenRouter).
-- Everything here has been tested offline against fake providers and the real Claude Code CLI in
-  demo mode. No request has gone to a real provider through the gateway yet.
+- First real run on the Mac mini, 2026-12-10, through OpenRouter only: OpenAI-style, Anthropic-style
+  and a real Claude Code turn all answered. Claude Code's main turn went to GPT-6.1 Terra and its
+  side request to Hunyuan Flash. Five requests cost $0.013, against $0.040 on Sonnet 5.5.
 
 ## Compared with OpenRouter
 

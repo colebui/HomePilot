@@ -67,7 +67,7 @@ single-use approvals bound to the exact action, and every model call is logged w
 - **Web dashboard** in [`web/`](web/README.md): Next.js 16 (App Router, Server Components,
   Server Actions), Today, Upcoming, Activity and Spending pages, a contract test against the
   real service, and a public demo mode with generated data.
-- **262 offline service tests**, 61 dashboard tests and browser smoke tests, a 13-step dry-run
+- **263 offline service tests**, 61 dashboard tests and browser smoke tests, a 13-step dry-run
   demo, and no API key needed for any of them.
 
 Stack: TypeScript, Node.js 22.13+, the built-in `node:sqlite` (no native add-ons), zod for
@@ -113,7 +113,7 @@ screen-reader accessible, and work in light and dark mode. Details in [web/READM
 | Policy and approvals | **Working** | Tiers A/B/C, default-deny scopes, hash-bound single-use approvals, kill switch |
 | Usage and cost tracking | **Working** | Per call, per feature, budget alerts, hypothetical Claude-only comparison, TTFT and speed, spend per API key |
 | Auto routing, orchestrator, escalation | **Built, offline only** | Tested with simulated models; not yet run against real models or deployed to the Mac |
-| Model gateway | **Built, offline only** | Tested against fake providers and the real Claude Code CLI in demo mode; no real provider call yet |
+| Model gateway | **Working on the Mac mini, through OpenRouter** | First real run 2026-12-10, Claude Code included; direct provider keys not set yet |
 | Rankings | **Seeded by hand** | From Artificial Analysis's public pages on 2026-12-10; `rankings refresh` needs a free Data API key |
 | iMessage | **Working on the Mac mini** | Reads your texts, replies, and texts reminders through `imsg`. Off by default |
 | Model calls | **Working through OpenRouter** | Mock provider by default; live since 2026-11-17 |
@@ -296,7 +296,7 @@ src/
   integrations/          imessage (imsg), google-calendar (mock), openclaw (unused skill)
 scripts/                 demo, API samples for the contract test, read-only host audit, launchd template
 rankings/                Artificial Analysis rankings and the routable model catalog (refreshable)
-tests/                   262 tests, all offline
+tests/                   263 tests, all offline
 web/                     Next.js dashboard (its own package; see web/README.md)
 ```
 

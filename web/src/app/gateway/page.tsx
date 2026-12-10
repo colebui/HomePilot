@@ -82,7 +82,7 @@ async function Gateway() {
         <Stat label="Rescued by fallback" value={String(s.rescued)} hint={`${s.errors} failed, ${s.rejected} refused`} tone={s.errors ? "warning" : undefined} />
       </div>
 
-      <div className="mb-4 grid gap-4 lg:grid-cols-3">
+      <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card title="Spend per day, last 14 days" className="lg:col-span-2">
           {view.daily.length === 0 ? (
             <Empty>No requests yet. Connect an app with a gateway key.</Empty>
@@ -102,7 +102,7 @@ async function Gateway() {
         <Setup view={view} />
       </div>
 
-      <div className="mb-4 grid gap-4 lg:grid-cols-2">
+      <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card title="Providers" action={<span className="text-xs">direct first, OpenRouter last</span>}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

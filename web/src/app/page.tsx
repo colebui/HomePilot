@@ -69,7 +69,7 @@ async function Today() {
         <Stat label="Texts today" value={insights.today.textsHandled} hint={`${insights.today.remindersSent} reminder${insights.today.remindersSent === 1 ? "" : "s"} sent`} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           {overdue.length > 0 && (
             <Card title="Overdue">
