@@ -1,10 +1,26 @@
 {
   "note": "Corrections to the gateway's default rules for each provider's own model names. Catalog ids (left) are OpenRouter-style, as in rankings/artificialanalysis.json. A provider value of null means that provider does not serve the model directly. 'verified' lists native ids confirmed against the provider's model list; run `homepilot gateway models --check` on a machine with the keys to fill it in. Nothing here is secret.",
   "models": {
-    "anthropic/claude-fable-5.2": { "anthropic": "claude-fable-5-2" },
-    "anthropic/claude-opus-5.5": { "anthropic": "claude-opus-5-5" },
-    "anthropic/claude-sonnet-5.5": { "anthropic": "claude-sonnet-5-5" },
-    "anthropic/claude-haiku-5.5": { "anthropic": "claude-haiku-5-5" }
+    "anthropic/claude-fable-5.2": {
+      "anthropic": "claude-fable-5-2"
+    },
+    "anthropic/claude-opus-5.5": {
+      "anthropic": "claude-opus-5-5"
+    },
+    "anthropic/claude-sonnet-5.5": {
+      "anthropic": "claude-sonnet-5-5"
+    },
+    "anthropic/claude-haiku-5.5": {
+      "anthropic": "claude-haiku-5-5"
+    }
   },
-  "verified": {}
+  "verified": {
+    "openrouter": [
+      "anthropic/claude-fable-5.2",
+      "deepseek/deepseek-v4.1-flash-1017",
+      "google/gemini-4-hydrogen",
+      "openai/gpt-6.1-terra",
+      "tencent/hy4-flash"
+    ]
+  }
 }

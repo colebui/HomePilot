@@ -73,6 +73,22 @@ export interface GatewayDeps {
 }
 
 /** Fields only OpenRouter understands; other OpenAI-style providers reject them. */
+/**
+ * Smallest output limit sent to OpenRouter when the app did not ask for reasoning. On OpenRouter a
+ * reasoning model's thinking counts against max_tokens, so "auto" sending a 20-token request to a
+ * model that thinks first came back empty (seen on the Mac, 2026-12-10). The app may get a slightly
+ * longer answer than it asked for; it is billed only for tokens actually produced.
+ */
+export const REASONING_HEADROOM_TOKENS = 1024;
+
+function reasoningHeadroom(ep: Endpoint, ir: IRRequest, body: Obj): void {
+  if (ep.provider.name !== 'openrouter' || ir.thinking) return;
+  for (const field of ['max_tokens', 'max_completion_tokens']) {
+    const v = body[field];
+    if (typeof v === 'number' && v < REASONING_HEADROOM_TOKENS) body[field] = REASONING_HEADROOM_TOKENS;
+  }
+}
+
 const OPENROUTER_ONLY = ['models', 'route', 'provider', 'transforms', 'plugins', 'usage', 'reasoning'];
 /** Response headers passed back from an upstream, so clients can rate-limit and retry correctly. */
 const RELAY_HEADERS = /^(retry-after|x-should-retry|request-id|anthropic-ratelimit-.*|x-ratelimit-.*)$/i;
@@ -313,9 +329,11 @@ export class Gateway {
         if (ep.provider.name !== 'openrouter') for (const f of OPENROUTER_ONLY) delete body[f];
         if (body.stream === true) body.stream_options = { ...(typeof body.stream_options === 'object' && body.stream_options ? (body.stream_options as Obj) : {}), include_usage: true };
       }
+      reasoningHeadroom(ep, ir, body);
       return { body, passthrough: true, stream: body.stream === true };
     }
     const body = ep.provider.format === 'anthropic' ? irToAnthropicBody(ir, ep.nativeModel) : irToOpenAIBody(ir, ep.nativeModel, ep.provider.dialect);
+    reasoningHeadroom(ep, ir, body);
     return { body, passthrough: false, stream: true };
   }
 

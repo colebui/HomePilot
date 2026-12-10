@@ -397,6 +397,16 @@ describe('gateway: translating between formats', () => {
     expect(h.app.db.get<{ input_tokens: number }>("SELECT input_tokens FROM llm_calls WHERE workflow = 'gateway'")!.input_tokens).toBe(120);
   });
 
+  it('gives OpenRouter room to think when an app asks for a tiny answer without reasoning', async () => {
+    openai.queue.push('overloaded');
+    expect((await post('/v1/chat/completions', { model: 'openai/gpt-6.1-terra', max_tokens: 20, messages: [{ role: 'user', content: 'pong?' }] })).status).toBe(200);
+    expect(openrouter.seen.at(-1)!.body.max_tokens).toBe(1024);
+    openai.queue.push('overloaded');
+    const asked = { model: 'openai/gpt-6.1-terra', max_tokens: 20, reasoning_effort: 'low', messages: [{ role: 'user', content: 'pong?' }] };
+    expect((await post('/v1/chat/completions', asked)).status).toBe(200);
+    expect(openrouter.seen.at(-1)!.body.max_tokens).toBe(20);
+  });
+
   it('tries the next model in an OpenRouter-style "models" list', async () => {
     openai.queue.push('overloaded');
     openrouter.queue.push('overloaded');

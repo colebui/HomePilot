@@ -70,8 +70,8 @@ through the policy engine.
 
 **Model gateway: built offline (2026-12-10).** OpenAI- and Anthropic-compatible endpoint with
 `auto` routing, direct provider keys, fallbacks, gateway keys with caps, and a dashboard page
-([gateway.md](gateway.md)). Tried with the real Claude Code CLI in demo mode. Waiting on: a
-first run with real keys on the Mac and `gateway models --check --write`. Next ideas: price
+([gateway.md](gateway.md)). Running on the Mac mini since 2026-12-10 through OpenRouter, Claude
+Code included. Waiting on: optional direct provider keys, and a LaunchAgent so it survives a reboot. Next ideas: price
 cache writes properly, learn routing from which requests the user retries, and a coding worker
 that runs Claude Code through the gateway.
 
